@@ -2,10 +2,10 @@
   <div class="input-area-wrapper">
     <div v-if="chatStore.currentPendingHitl" class="hitl-panel">
       <div class="hitl-panel-header">
-        <span class="hitl-icon"><i class="fa-solid fa-circle-question"></i></span>
+        <span class="hitl-icon"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></span>
         <span>
-          <strong>Just need a bit more from you</strong>
-          <small>Aurexis will continue the original search based on your choice</small>
+          <strong>{{ language === 'ar' ? 'نحتاج تفصيلة صغيرة منك' : 'Just need a bit more from you' }}</strong>
+          <small>{{ language === 'ar' ? 'سيكمل Chalkmind البحث حسب اختيارك' : 'Chalkmind will continue the original search based on your choice' }}</small>
         </span>
       </div>
 
@@ -27,67 +27,83 @@
       </div>
     </div>
 
-    <div :class="['input-area', { 'hitl-active': chatStore.currentPendingHitl, 'is-recording': isRecording, 'is-paused': isPaused }]">
-      <button
-        class="attach-btn"
-        type="button"
-        title="Attachments aren't supported yet"
-        aria-label="Chat attachments unavailable"
-        disabled
-      >
-        <i class="fa-solid fa-paperclip"></i>
-      </button>
+    <div :class="['input-area', { 'hitl-active': chatStore.currentPendingHitl, 'is-recording': isRecording, 'is-paused': isPaused, 'has-text': hasText }]">
+      <template v-if="!isRecording">
+        <textarea data-gramm="false" data-gramm_editor="false" spellcheck="false"
+          ref="textareaRef"
+          v-model="chatStore.userInput"
+          class="chat-input-textarea" :placeholder="isTranscribing ? copy.transcribing : copy.placeholder"
+          :disabled="chatStore.isInputLocked || isTranscribing"
+          rows="1"
+          @keydown="handleKeyDown"
+          @compositionstart="handleCompositionStart"
+          @compositionend="handleCompositionEnd"
+          @input="autoResize"
+        ></textarea>
 
-      <button v-if="!isRecording" class="voice-btn" type="button"
-        :title="isRecording ? 'Stop recording' : 'Record voice message'" :aria-label="isRecording ? 'Stop recording' : 'Record voice message'"
-        @click="toggleRecording">
-        <i class="fa-solid fa-microphone"></i>
-      </button>
+        <div class="composer-bar">
+          <button class="voice-btn" type="button" :title="copy.record" :aria-label="copy.record" @click="toggleRecording">
+            <i class="fa-solid fa-microphone" aria-hidden="true"></i>
+            <span class="voice-btn__label">{{ copy.voice }}</span>
+          </button>
 
-      <div v-if="isRecording" class="voice-recording" @pointermove="trackGesture" @pointerup="finishGesture">
-        <button type="button" class="voice-cancel" aria-label="Cancel recording" @click="cancelRecording"><i class="fa-solid fa-trash"></i></button>
-        <span class="record-dot"></span><strong>{{ recordingTime }}</strong>
-        <span class="voice-hint">{{ recordingLimitReached ? '1 minute reached — send or delete' : isPaused ? 'Recording paused' : 'Recording voice message' }}</span>
-        <button v-if="!recordingLimitReached" type="button" class="voice-pause" :aria-label="isPaused ? 'Resume recording' : 'Pause recording'" @click="toggleRecordingPause"><i :class="isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i></button>
-        <button type="button" class="voice-cancel" @click="cancelRecording"><i class="fa-solid fa-trash"></i></button>
-        <button type="button" class="voice-send" aria-label="Finish and send recording" @click="stopRecording(false, true)"><i class="fa-solid fa-paper-plane"></i></button>
+          <span class="composer-hint" aria-hidden="true">{{ isTranscribing ? copy.transcribing : copy.hint }}</span>
+
+          <button
+            v-if="chatStore.isViewingStreamingSession"
+            type="button"
+            class="send-btn stop-btn"
+            :title="copy.stop"
+            :aria-label="copy.stop"
+            @click="chatStore.handleStop"
+          >
+            <i class="fa-solid fa-stop" aria-hidden="true"></i>
+          </button>
+
+          <button
+            v-else
+            type="button"
+            class="send-btn"
+            :disabled="chatStore.isLoading || isTranscribing || !hasText"
+            :title="chatStore.isLoading ? copy.busy : isTranscribing ? copy.transcribing : copy.send"
+            :aria-label="copy.send"
+            @click="onSend"
+          >
+            <i :class="isTranscribing ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-arrow-up'" aria-hidden="true"></i>
+          </button>
+        </div>
+      </template>
+
+      <div v-else class="voice-recording" @pointermove="trackGesture" @pointerup="finishGesture">
+        <button type="button" class="voice-cancel" :aria-label="copy.cancelRecording" :title="copy.cancelRecording" @click="cancelRecording">
+          <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+        </button>
+
+        <span :class="['rec-indicator', { paused: isPaused }]" aria-hidden="true"><span class="rec-dot"></span></span>
+        <strong class="rec-time">{{ recordingTime }}</strong>
+
+        <div :class="['rec-wave', { paused: isPaused }]" aria-hidden="true">
+          <span v-for="(level, index) in waveLevels" :key="index" :style="{ '--level': level }"></span>
+        </div>
+
+        <span class="voice-hint" role="status">{{ recordingLimitReached ? copy.limitReached : isPaused ? copy.paused : copy.recording }}</span>
+
+        <button
+          v-if="!recordingLimitReached"
+          type="button"
+          class="voice-pause"
+          :aria-label="isPaused ? copy.resume : copy.pause"
+          :title="isPaused ? copy.resume : copy.pause"
+          @click="toggleRecordingPause"
+        >
+          <i :class="isPaused ? 'fa-solid fa-play' : 'fa-solid fa-pause'" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="voice-send" :aria-label="copy.finish" :title="copy.finish" @click="stopRecording(false, true)">
+          <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+        </button>
       </div>
-
-      <textarea v-if="!isRecording" data-gramm="false" data-gramm_editor="false" spellcheck="false"
-        ref="textareaRef"
-        v-model="chatStore.userInput"
-        class="chat-input-textarea" :placeholder="isTranscribing ? copy.transcribing : (language === 'ar' ? 'اكتب رسالتك إلى أوركسيس...' : 'Say something to Aurexis...')"
-        :disabled="chatStore.isInputLocked || isTranscribing"
-        rows="1"
-        @keydown="handleKeyDown"
-        @compositionstart="handleCompositionStart"
-        @compositionend="handleCompositionEnd"
-        @input="autoResize"
-      ></textarea>
-
-      <button
-        v-if="!isRecording && chatStore.isViewingStreamingSession"
-        type="button"
-        class="send-btn stop-btn"
-        title="Stop response"
-        aria-label="Stop response"
-        @click="chatStore.handleStop"
-      >
-        <i class="fa-solid fa-stop"></i>
-      </button>
-
-      <button
-        v-else-if="!isRecording"
-        type="button"
-        class="send-btn"
-        :disabled="chatStore.isLoading || isTranscribing"
-        :title="chatStore.isLoading ? 'A response is already being generated' : isTranscribing ? copy.transcribing : 'Send'"
-        aria-label="Send message"
-        @click="onSend"
-      >
-        <i class="fa-regular fa-paper-plane"></i>
-      </button>
     </div>
+    <p class="input-footnote">{{ copy.footnote }}</p>
   </div>
 </template>
 
@@ -110,17 +126,100 @@ const recordingLimitReached = ref(false);
 const locked = ref(false);
 const startPoint = ref<{ x: number; y: number } | null>(null);
 let timer: number | undefined;
-const recordingTime = computed(() => `00:${String(elapsed.value).padStart(2, '0')}`);
+const recordingTime = computed(() => `0:${String(elapsed.value).padStart(2, '0')}`);
+const hasText = computed(() => chatStore.userInput.trim().length > 0);
+
+/**
+ * The live level meter shown while recording: a rolling strip of bars, newest on
+ * the right, each the loudness of a short slice of what the microphone hears.
+ * It reads the same stream the recorder records; nothing extra is captured.
+ */
+const WAVE_BARS = 34;
+const WAVE_FLOOR = 0.08;
+const waveLevels = ref<number[]>(Array(WAVE_BARS).fill(WAVE_FLOOR));
+let meterContext: AudioContext | null = null;
+let meterFrame = 0;
+let meterLast = 0;
+
+const stopMeter = () => {
+  cancelAnimationFrame(meterFrame);
+  meterFrame = 0;
+  meterContext?.close().catch(() => undefined);
+  meterContext = null;
+  waveLevels.value = Array(WAVE_BARS).fill(WAVE_FLOOR);
+};
+
+const startMeter = (stream: MediaStream) => {
+  stopMeter();
+  const AudioContextClass = window.AudioContext
+    || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    meterContext = new AudioContextClass();
+    const analyser = meterContext.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.5;
+    meterContext.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    const tick = (now: number) => {
+      meterFrame = requestAnimationFrame(tick);
+      if (now - meterLast < 70 || isPaused.value) return;
+      meterLast = now;
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (let i = 0; i < samples.length; i += 1) {
+        const v = (samples[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / samples.length);
+      const level = Math.min(1, Math.max(WAVE_FLOOR, Math.pow(rms * 4.2, 0.8)));
+      waveLevels.value = [...waveLevels.value.slice(1), level];
+    };
+    meterFrame = requestAnimationFrame(tick);
+  } catch {
+    stopMeter();
+  }
+};
 
 const copy = computed(() => props.language === 'ar'
   ? {
       transcribing: 'جارٍ تحويل رسالتك الصوتية إلى نص…',
+      placeholder: 'اسأل عن الدرجات أو الحضور…',
+      voice: 'صوت',
+      record: 'تسجيل رسالة صوتية',
+      hint: 'Enter للإرسال · Shift + Enter لسطر جديد',
+      stop: 'إيقاف الإجابة',
+      send: 'إرسال',
+      busy: 'يتم إنشاء إجابة الآن',
+      pause: 'إيقاف التسجيل مؤقتًا',
+      resume: 'استئناف التسجيل',
+      finish: 'إنهاء وإرسال التسجيل',
+      footnote: 'قد يخطئ Chalkmind أحيانًا. تحقّق من الأمور المهمة مع المدرسة.',
+      cancelRecording: 'حذف التسجيل',
+      limitReached: 'وصلت إلى دقيقة — أرسل أو احذف',
+      paused: 'التسجيل متوقف مؤقتًا',
+      recording: 'جارٍ التسجيل',
       nothingHeard: 'لم أسمع شيئًا في التسجيل. حاول مرة أخرى أو اكتب سؤالك.',
       noTranscript: 'لا يمكن تحويل الرسائل الصوتية إلى نص الآن. من فضلك اكتب سؤالك.',
       uploadFailed: 'تعذّر إرسال الرسالة الصوتية. حاول مرة أخرى أو اكتب سؤالك.',
     }
   : {
       transcribing: 'Turning your voice note into text…',
+      placeholder: 'Ask about grades or attendance…',
+      voice: 'Voice',
+      record: 'Record a voice message',
+      hint: 'Enter to send · Shift + Enter for a new line',
+      stop: 'Stop the answer',
+      send: 'Send',
+      busy: 'An answer is being written',
+      pause: 'Pause recording',
+      resume: 'Resume recording',
+      finish: 'Finish and send recording',
+      footnote: 'Chalkmind can make mistakes. Check important details with the school.',
+      cancelRecording: 'Delete recording',
+      limitReached: '1 minute reached — send or delete',
+      paused: 'Recording paused',
+      recording: 'Listening…',
       nothingHeard: "I couldn't hear anything in that recording. Try again, or type your question.",
       noTranscript: "Voice notes can't be transcribed right now. Please type your question.",
       uploadFailed: "Your voice note couldn't be sent. Try again, or type your question.",
@@ -166,6 +265,7 @@ const attachRecording = async (blob: Blob, durationSeconds: number, sendImmediat
 };
 
 const stopRecording = (discard = false, sendImmediately = false) => {
+  stopMeter();
   window.clearInterval(timer); isRecording.value = false; isPaused.value = false; recordingLimitReached.value = false;
   const active = recorder.value;
   if (!active || active.state === 'inactive') return;
@@ -181,11 +281,12 @@ const stopRecording = (discard = false, sendImmediately = false) => {
   };
   active.stop();
 };
-const toggleRecording = async (event: PointerEvent) => {
+const toggleRecording = async (event: MouseEvent) => {
   if (isRecording.value) return stopRecording();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     recorder.value = new MediaRecorder(stream, recorderOptions()); audioChunks.value = []; elapsed.value = 0; isPaused.value = false; recordingLimitReached.value = false; startedAt.value = Date.now(); startPoint.value = { x: event.clientX, y: event.clientY }; locked.value = false; isRecording.value = true; recorder.value.start();
+    startMeter(stream);
     timer = window.setInterval(() => {
       if (!isPaused.value) elapsed.value = Math.min(60, elapsed.value + 1);
       if (elapsed.value >= 60) {

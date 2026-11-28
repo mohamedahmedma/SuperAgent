@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "layout-transition",
+        "value": "*",
+        "files": [
+          "src/assets/styles/shell.css"
+        ],
+        "createdAt": "2026-10-13T13:28:56.182Z",
+        "reason": "Claude's judgment: the sidebar collapse to icon rail animates width once per user click on a small subtree; the main column must reflow to the new width either way"
+      }
+    ]
+  }
+}

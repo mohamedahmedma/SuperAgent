@@ -7,7 +7,7 @@
 
     <div class="message-column" :class="{ 'has-answer-block': hasAnswerBlocks }">
       <div v-if="!msg.isUser" class="message-author">
-        <span>Aurexis School Assistant</span>
+        <span>Chalkmind</span>
         <small v-if="showAdvanced && msg.ragTrace?.retrieved_chunks?.length">
           Cited {{ msg.ragTrace.retrieved_chunks.length }} sources
         </small>

@@ -353,18 +353,23 @@ async function main() {
     !window.document.querySelector('.sis-nav-categories'),
     'the category strip is shown to an admin instead of only the school manager'
   );
-  const menuButton = window.document.querySelector('.sis-header button[title="Menu"]');
-  assert.ok(menuButton, 'the mobile menu trigger is missing from the header');
+  /* Chalkmind shell: the phone's bottom bar carries the role's four screens plus "More",
+     which opens a sheet with the account, the year and every other screen. */
+  const tabBar = window.document.querySelector('.cm-tabbar');
+  assert.ok(tabBar, 'the phone tab bar is missing');
+  const tabs = [...tabBar.querySelectorAll('.cm-tab')];
+  assert.ok(tabs.length >= 2 && tabs.length <= 5, `the tab bar holds ${tabs.length} tabs, expected 2–5`);
+  const menuButton = tabBar.querySelector('button.cm-tab[aria-haspopup="dialog"]');
+  assert.ok(menuButton, 'the More trigger is missing from the tab bar');
   menuButton.click();
   await settle(window, 60);
-  const mobileIdentity = window.document.querySelector('.sis-mobile-drawer-identity');
-  assert.ok(mobileIdentity, 'the mobile navigation drawer did not open');
-  assert.ok(mobileIdentity.querySelector('small').textContent.includes('Admin'), 'the drawer does not show the account role below the name');
-  assert.ok(!mobileIdentity.querySelector('small').textContent.includes('Student Information Service'), 'the drawer still shows product copy below the account name');
-  assert.ok(!window.document.querySelector('.sis-mobile-message-item'), 'the drawer still duplicates the floating chats trigger');
-  assert.ok(!window.document.querySelector('.sis-mobile-section-title'), 'a non-manager still sees category sections in the mobile menu');
-  assert.ok(window.document.querySelector('.sis-mobile-nav-list-flat'), 'a non-manager is missing the direct mobile navigation list');
-  window.document.querySelector('.sis-mobile-drawer-close').click();
+  const mobileIdentity = window.document.querySelector('.cm-sheet-account');
+  assert.ok(mobileIdentity, 'the More sheet did not open');
+  assert.ok(mobileIdentity.querySelector('small').textContent.includes('Admin'), 'the sheet does not show the account role below the name');
+  assert.ok(!mobileIdentity.querySelector('small').textContent.includes('School console'), 'the sheet shows product copy below the account name');
+  assert.ok(!window.document.querySelector('.sis-mobile-message-item'), 'the sheet duplicates the chat trigger');
+  assert.ok(window.document.querySelector('.cm-sheet-tile'), 'the More sheet lists no screens');
+  mobileIdentity.querySelector('button').click();
   await settle(window, 40);
 
   window.location.hash = '#/chat';
@@ -441,8 +446,8 @@ async function main() {
   managerChat.window.location.hash = '#/chat';
   await settle(managerChat.window, 180);
   assert.ok(
-    managerChat.window.document.querySelector('.sis-nav-categories'),
-    'the school manager is missing the category strip'
+    managerChat.window.document.querySelector('.cm-rail-heading'),
+    'the school manager is missing the grouped navigation'
   );
   assert.ok(managerChat.window.document.querySelector('.sis-chat-conversations'), 'the manager has no group list scroller');
   const managerConversations = [...managerChat.window.document.querySelectorAll('.sis-chat-conversation')];
@@ -818,7 +823,7 @@ async function main() {
   assert.equal(arabic.window.document.documentElement.lang, 'ar');
   assert.equal(arabic.window.document.documentElement.dir, 'rtl');
   const arabicText = arabic.window.document.body.textContent || '';
-  assert.ok(arabicText.includes('نظام معلومات الطلاب'), 'Arabic shell title did not render');
+  assert.ok(arabicText.includes('بوابة المدرسة'), 'Arabic shell title did not render');
   assert.ok(arabicText.includes('المدرسة'), 'Arabic navigation did not render');
   errors.push(...arabic.errors);
 
@@ -851,7 +856,7 @@ async function main() {
     chrome.includes('Teacher') && chrome.includes('Attendance Supervisor'),
     `both held roles must be shown. Header read: ${chrome.slice(0, 200).replace(/\s+/g, ' ')}`
   );
-  const scopedBrand = scoped.window.document.querySelector('.sis-header .sis-brand');
+  const scopedBrand = scoped.window.document.querySelector('.cm-topbar .cm-topbar-brand');
   assert.equal(
     scopedBrand?.getAttribute('href'),
     '#/attendance',
@@ -891,7 +896,7 @@ async function main() {
   await settle(scoped.window, 40);
   assert.equal(reasonField.value, 'Medical appointment', 'the attendance reason field loses typed text');
 
-  const navLabels = [...scoped.window.document.querySelectorAll('nav[aria-label] .nav-link')]
+  const navLabels = [...scoped.window.document.querySelectorAll('.cm-rail-link, .cm-tab')]
     .map((node) => node.textContent);
   assert.ok(
     navLabels.some((label) => label.includes('Marks')),

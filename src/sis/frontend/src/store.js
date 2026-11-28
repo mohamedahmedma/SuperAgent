@@ -34,7 +34,7 @@ var YEAR_KEY = 'sis.year';
 
 function readTheme() {
   /* Only Light and Dark are valid. Legacy `system` and malformed stored values become Light. */
-  return readLocal(THEME_KEY, 'light') === 'dark' ? 'dark' : 'light';
+  return readLocal(THEME_KEY, 'dark') === 'light' ? 'light' : 'dark';
 }
 
 /*
@@ -80,7 +80,7 @@ var state = {
   /** The academic year every screen scopes itself to. Null until the years load. */
   year: readLocal(YEAR_KEY, null),
   theme: readTheme(),
-  lang: readLocal(LANG_KEY, 'en'),
+  lang: readLocal(LANG_KEY, 'ar'),
   /** Requests in flight, for the header progress bar. A count, not a boolean: two
       screens loading at once must not have the first one to finish hide the bar. */
   inflight: 0,

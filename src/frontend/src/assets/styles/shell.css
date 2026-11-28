@@ -1,0 +1,1235 @@
+/*
+ * Shell — the blazer around the conversation.
+ *
+ *  Laptop / desktop  ≥1200px  a navy sidebar beside the workspace; it can collapse to
+ *                             an icon rail.
+ *  Tablet landscape  900–1199 the icon rail, always.
+ *  Tablet portrait   600–899  a navy top bar; the sidebar becomes a drawer from the
+ *                             inline start.
+ *  Phone             <600     the same top bar and drawer, edge-to-edge workspace,
+ *                             sheets rise from the bottom.
+ *
+ * Rules are written in logical directions so Arabic mirrors the whole shell.
+ */
+
+.app-page {
+  --frame: 12px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--desk);
+}
+
+html.aurexis-chat-viewport .app-page {
+  position: fixed;
+  top: var(--aurexis-visual-top, 0px);
+  inset-inline: 0;
+  height: var(--aurexis-visual-height, 100dvh);
+}
+
+.app-wrapper {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--frame);
+  width: 100%;
+  min-height: 0;
+  padding: var(--frame);
+}
+
+/* ---------- Top bar (phones and portrait tablets) ---------- */
+
+.cm-topbar {
+  position: relative;
+  z-index: 50;
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: max(6px, env(safe-area-inset-top)) 8px 6px;
+  color: var(--cm-on-blazer);
+  background: var(--cm-blazer-900);
+}
+
+html[data-theme='dark'] .cm-topbar {
+  background: #0c120f;
+}
+
+/* The woven tie stripe hems the top bar. */
+.cm-topbar::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -3px;
+  height: 3px;
+  background: var(--cm-stripe);
+}
+
+.cm-topbar-brand {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cm-topbar-copy {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.cm-topbar-copy strong {
+  color: var(--cm-on-blazer);
+  font-size: var(--fs-15);
+  font-weight: 650;
+}
+
+.cm-topbar-copy small {
+  overflow: hidden;
+  color: var(--cm-on-blazer-soft);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-topbar-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--cm-on-blazer);
+  font-size: 17px;
+  transition: background-color var(--dur-1) ease;
+}
+
+.cm-topbar-btn:hover,
+.cm-topbar-btn:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cm-topbar-btn:focus-visible {
+  outline-color: var(--cm-gold);
+}
+
+.mobile-sidebar-shell {
+  flex: none;
+  width: var(--sidebar-w);
+  height: 100%;
+  transition: width var(--dur-3) var(--ease-out);
+}
+
+.desktop-sidebar-collapsed .mobile-sidebar-shell {
+  width: var(--rail-w);
+}
+
+.main-content {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+/* ---------- Sidebar: a floating pane of glass ---------- */
+
+.sidebar {
+  /* Tokens re-scoped for the blazer: everything inside reads on navy. */
+  --graphite: var(--cm-on-blazer);
+  --pencil: var(--cm-on-blazer-soft);
+  --faint: var(--cm-on-blazer-faint);
+  --ink: var(--cm-gold);
+  --wash: rgba(255, 255, 255, 0.07);
+  --wash-strong: rgba(255, 255, 255, 0.12);
+  --rule: rgba(255, 255, 255, 0.1);
+  --rule-strong: rgba(255, 255, 255, 0.18);
+  --paper-sunk: rgba(255, 255, 255, 0.05);
+  --accent: var(--cm-gold);
+  --bad: #ff9fb5;
+  --bad-soft: rgba(255, 159, 181, 0.12);
+
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 14px 12px 12px;
+  border-radius: var(--r-xl);
+  color: var(--graphite);
+  background: var(--cm-blazer-900);
+  box-shadow: 0 2px 4px rgba(12, 18, 15, 0.12), 0 18px 40px -20px rgba(12, 18, 15, 0.5);
+}
+
+html[data-theme='dark'] .sidebar {
+  background: #0c120f;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+
+.sidebar::after {
+  display: none;
+}
+
+.sidebar > * {
+  position: relative;
+  z-index: 3;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 6px;
+  padding-inline-end: 46px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sidebar-header .logo-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+.brand-copy {
+  display: grid;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.brand-copy strong {
+  color: var(--graphite);
+  font-size: var(--fs-17);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.brand-copy small {
+  color: var(--pencil);
+  font-size: var(--fs-12);
+}
+
+.sidebar-nav {
+  display: grid;
+  gap: 4px;
+  margin-top: 18px;
+}
+
+.nav-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--pencil);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  text-align: start;
+  transition: background var(--dur-2) var(--ease-out), color var(--dur-1) ease, box-shadow var(--dur-2) var(--ease-out);
+}
+
+.nav-btn i {
+  width: 18px;
+  font-size: 15px;
+  text-align: center;
+}
+
+.nav-btn span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-btn:hover {
+  color: var(--graphite);
+  background: var(--wash);
+}
+
+/* The active item: a lit row carrying the woven stripe tab at its inline end. */
+.nav-btn.active {
+  color: var(--graphite);
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.nav-btn.active::after {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--cm-stripe);
+}
+
+.nav-btn.active i {
+  color: var(--ink);
+}
+
+.nav-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  color: var(--pencil);
+  background: var(--wash-strong);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  text-align: center;
+}
+
+.sidebar-recents-block {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 22px;
+}
+
+.sidebar-section-label {
+  padding: 0 12px 8px;
+  color: var(--faint);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.sidebar-recents {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+}
+
+.recent-session-row {
+  position: relative;
+}
+
+.recent-session {
+  display: grid;
+  grid-template-columns: 8px 1fr;
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding-block: 8px;
+  padding-inline: 12px 40px;
+  border-radius: var(--r-md);
+  text-align: start;
+  transition: background-color var(--dur-1) ease;
+}
+
+.recent-session:hover {
+  background: var(--wash);
+}
+
+.recent-session.active {
+  background: var(--wash-strong);
+}
+
+.recent-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--rule-strong);
+}
+
+.recent-session.active .recent-dot {
+  background: var(--accent);
+}
+
+.recent-dot.live {
+  background: var(--ok);
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.recent-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.recent-copy strong {
+  overflow: hidden;
+  color: var(--graphite);
+  font-size: var(--fs-13);
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.recent-copy small {
+  display: flex;
+  gap: 8px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.recent-session-delete {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  color: var(--faint);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--dur-1) ease, color var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.recent-session-row:hover .recent-session-delete,
+.recent-session-delete:focus-visible {
+  opacity: 1;
+}
+
+.recent-session-delete:hover {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+@media (hover: none) {
+  .recent-session-delete {
+    opacity: 0.8;
+  }
+}
+
+.recent-empty {
+  padding: 6px 12px;
+  color: var(--faint);
+  font-size: var(--fs-13);
+  line-height: 1.5;
+}
+
+.sidebar-bottom {
+  flex: none;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.user-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--r-lg);
+  background: var(--paper-sunk);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.user-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--cm-blazer-900);
+  background: var(--cm-gold);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.user-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.user-copy strong {
+  overflow: hidden;
+  color: var(--graphite);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-copy small {
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.user-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.user-actions button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--pencil);
+  font-size: 13px;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.user-actions button:hover {
+  color: var(--graphite);
+  background: var(--wash-strong);
+}
+
+.user-actions .clear-chat-btn:hover,
+.user-actions .logout-btn:hover {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+/* ---------- Sidebar toggles ---------- */
+
+.ax-sidebar-glyph {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 15px;
+  border: 1.6px solid currentColor;
+  border-radius: 4px;
+}
+
+.ax-sidebar-glyph::before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  inset-inline-start: 4px;
+  width: 1.6px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.desktop-sidebar-toggle,
+.mobile-menu-button {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--pencil);
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease, inset-inline-start var(--dur-3) var(--ease-out);
+}
+
+/* Sits on the navy sidebar, so it takes the sidebar's ink. */
+.desktop-sidebar-toggle {
+  top: calc(var(--frame) + 18px);
+  inset-inline-start: calc(var(--frame) + var(--sidebar-w) - 48px);
+  color: var(--cm-on-blazer-soft);
+}
+
+.desktop-sidebar-toggle:hover,
+.mobile-menu-button:hover {
+  color: var(--cm-on-blazer);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.desktop-sidebar-toggle:focus-visible {
+  outline-color: var(--cm-gold);
+}
+
+.mobile-menu-button,
+.mobile-sidebar-backdrop {
+  display: none;
+}
+
+/* ---------- Icon rail (collapsed laptop, and every landscape tablet) ---------- */
+
+@media (min-width: 900px) {
+  .desktop-sidebar-collapsed .desktop-sidebar-toggle {
+    inset-inline-start: calc(var(--frame) + (var(--rail-w) - 36px) / 2);
+  }
+
+  .is-tablet-rail .desktop-sidebar-toggle {
+    display: none;
+  }
+
+  .desktop-sidebar-collapsed .sidebar {
+    align-items: center;
+    padding-inline: 8px;
+  }
+
+  .desktop-sidebar-collapsed .sidebar-header {
+    justify-content: center;
+    width: 100%;
+    padding-inline: 0;
+  }
+
+  /* The laptop rail shows the toggle where the logo was; the tablet rail keeps the logo. */
+  .desktop-sidebar-collapsed:not(.is-tablet-rail) .sidebar-header {
+    visibility: hidden;
+  }
+
+  .desktop-sidebar-collapsed .brand-copy,
+  .desktop-sidebar-collapsed .nav-btn span,
+  .desktop-sidebar-collapsed .nav-count,
+  .desktop-sidebar-collapsed .sidebar-recents-block,
+  .desktop-sidebar-collapsed .user-copy,
+  .desktop-sidebar-collapsed .clear-chat-btn {
+    display: none;
+  }
+
+  .desktop-sidebar-collapsed .sidebar-nav {
+    justify-items: center;
+    width: 100%;
+  }
+
+  .desktop-sidebar-collapsed .nav-btn {
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+
+  .desktop-sidebar-collapsed .nav-btn.active::after {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 5px;
+    margin-inline: auto;
+    width: 14px;
+    height: 4px;
+  }
+
+  .desktop-sidebar-collapsed .nav-btn i {
+    font-size: 17px;
+  }
+
+  .desktop-sidebar-collapsed .sidebar-bottom {
+    width: 100%;
+  }
+
+  .desktop-sidebar-collapsed .user-panel {
+    flex-direction: column;
+    padding: 8px 0;
+  }
+
+  .desktop-sidebar-collapsed .user-actions {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
+/* ---------- Drawer (tablet portrait and phone) ---------- */
+
+@media (max-width: 899.98px) {
+  .app-page {
+    --frame: 0px;
+  }
+
+  .app-wrapper {
+    gap: 0;
+  }
+
+  .cm-topbar {
+    display: flex;
+  }
+
+  /* The drawer slides in from the inline start: the left in English, the right in Arabic. */
+  .mobile-sidebar-shell,
+  .desktop-sidebar-collapsed .mobile-sidebar-shell {
+    --drawer-out: -100%;
+
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 0;
+    z-index: 70;
+    width: min(86vw, 330px);
+    transform: translateX(var(--drawer-out));
+    transition: transform var(--dur-3) var(--ease-out);
+  }
+
+  [dir='rtl'] .mobile-sidebar-shell {
+    --drawer-out: 100%;
+  }
+
+  .mobile-sidebar-shell.is-open {
+    transform: none;
+  }
+
+  .mobile-sidebar-shell .sidebar {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    border-start-end-radius: var(--r-xl);
+    border-end-end-radius: var(--r-xl);
+  }
+
+  .sidebar-header {
+    padding-inline-end: 6px;
+    cursor: default;
+  }
+
+  .mobile-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: block;
+    background: var(--scrim);
+    animation: fade-in var(--dur-2) ease both;
+  }
+
+  .desktop-sidebar-toggle {
+    display: none;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* ---------- Theme switch ---------- */
+
+.theme-toggle {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: 60px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  color: var(--faint);
+  background: var(--paper-sunk);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  font-size: 12px;
+}
+
+.theme-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--thumb);
+  box-shadow: var(--thumb-shadow);
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.theme-toggle[aria-checked='false'] .theme-toggle-thumb {
+  transform: translateX(28px);
+}
+
+[dir='rtl'] .theme-toggle[aria-checked='false'] .theme-toggle-thumb {
+  transform: translateX(-28px);
+}
+
+.theme-toggle-icon {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-toggle[aria-checked='true'] .theme-toggle-sun,
+.theme-toggle[aria-checked='false'] .theme-toggle-moon {
+  color: var(--graphite);
+}
+
+/* ---------- Settings dialog ---------- */
+
+.settings-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--scrim);
+}
+
+.settings-dialog {
+  width: min(440px, 100%);
+  padding: 22px 22px 10px;
+  border-radius: var(--r-xl);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-float);
+}
+
+.settings-dialog::after {
+  display: none;
+}
+
+/* The settings sheet is signed like the product: Chalkmind, by Aurexis. */
+.settings-signature {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 0 8px;
+  border-top: 1px solid var(--rule);
+  color: var(--faint);
+  font-size: var(--fs-12);
+}
+
+.settings-signature a {
+  color: var(--graphite);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-dialog > * {
+  position: relative;
+  z-index: 3;
+}
+
+.settings-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.settings-dialog h2 {
+  font-size: var(--fs-20);
+}
+
+.settings-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--pencil);
+}
+
+.settings-close:hover {
+  color: var(--graphite);
+  background: var(--wash-strong);
+}
+
+.settings-dialog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.settings-dialog header + .settings-dialog-row {
+  border-top: 0;
+}
+
+.settings-dialog-row > div:first-child {
+  display: grid;
+}
+
+.settings-dialog-row strong {
+  color: var(--graphite);
+  font-size: var(--fs-14);
+  font-weight: 500;
+}
+
+.settings-dialog-row small {
+  color: var(--faint);
+  font-size: var(--fs-12);
+}
+
+/* Segmented control with a liquid thumb. */
+.language-control {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--paper-sunk);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+.language-control button {
+  min-width: 76px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--pencil);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  transition: background var(--dur-2) var(--ease-out), color var(--dur-1) ease, box-shadow var(--dur-2) var(--ease-out);
+}
+
+.language-control button.active {
+  color: var(--graphite);
+  background: var(--thumb);
+  box-shadow: var(--thumb-shadow);
+}
+
+.sheet-enter-active,
+.sheet-leave-active {
+  transition: opacity var(--dur-2) ease;
+}
+
+.sheet-enter-active .settings-dialog,
+.sheet-leave-active .settings-dialog {
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) ease;
+}
+
+.sheet-enter-from,
+.sheet-leave-to {
+  opacity: 0;
+}
+
+.sheet-enter-from .settings-dialog,
+.sheet-leave-to .settings-dialog {
+  opacity: 0;
+  transform: translateY(12px) scale(0.97);
+}
+
+/* ---------- History drawer ---------- */
+
+.history-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--scrim);
+  animation: fade-in var(--dur-2) ease both;
+}
+
+.history-sidebar {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  inset-inline-start: 12px;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 24px));
+  padding: 20px 16px 12px;
+  border-radius: var(--r-xl);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-float);
+  animation: drawer-in var(--dur-3) var(--ease-out) both;
+}
+
+.history-sidebar::after {
+  display: none;
+}
+
+[dir='rtl'] .history-sidebar {
+  animation-name: drawer-in-rtl;
+}
+
+.history-sidebar > * {
+  position: relative;
+  z-index: 3;
+}
+
+@keyframes drawer-in {
+  from { opacity: 0; transform: translateX(-24px); }
+}
+
+@keyframes drawer-in-rtl {
+  from { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes sheet-up {
+  from { opacity: 0; transform: translateY(40px); }
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.history-header h2 {
+  font-size: var(--fs-20);
+}
+
+.close-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--pencil);
+}
+
+.close-btn:hover {
+  color: var(--graphite);
+  background: var(--wash-strong);
+}
+
+.history-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 0 4px;
+  color: var(--pencil);
+  font-size: var(--fs-13);
+}
+
+.history-summary strong {
+  color: var(--graphite);
+  font-weight: 600;
+}
+
+.history-summary button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-size: var(--fs-13);
+}
+
+.history-summary button:hover {
+  background: var(--wash-strong);
+}
+
+.history-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  margin: 12px 0 8px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  color: var(--faint);
+  background: var(--paper-sunk);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  transition: box-shadow var(--dur-1) ease;
+}
+
+.history-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--rule-accent), var(--focus-ring);
+}
+
+.history-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: var(--fs-14);
+}
+
+.history-list {
+  flex: 1;
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-y: auto;
+}
+
+.history-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 2px;
+  border-radius: var(--r-md);
+}
+
+.session-body {
+  display: grid;
+  grid-template-columns: 8px 1fr;
+  flex: 1;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 12px;
+  padding-inline: 12px 48px;
+  border-radius: var(--r-md);
+  text-align: start;
+}
+
+.session-body:hover {
+  background: var(--wash);
+}
+
+.history-item.active .session-body {
+  background: var(--wash-strong);
+}
+
+.session-state-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--rule-strong);
+}
+
+.history-item.active .session-state-dot {
+  background: var(--cm-gold);
+}
+
+.session-info {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.session-title {
+  overflow: hidden;
+  color: var(--graphite);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--faint);
+  font-size: var(--fs-12);
+}
+
+.session-status {
+  color: var(--ok);
+}
+
+.history-delete-btn {
+  position: absolute;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--faint);
+}
+
+.history-delete-btn:hover {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.empty-history {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 28px 8px;
+}
+
+.empty-history .empty-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 6px;
+  border-radius: var(--r-md);
+  color: var(--ink);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--rule-accent);
+  font-size: 18px;
+}
+
+.empty-history h3 {
+  font-size: var(--fs-17);
+}
+
+.empty-history p {
+  color: var(--pencil);
+  font-size: var(--fs-14);
+}
+
+@media (min-width: 900px) {
+  .history-sidebar {
+    inset-inline-start: calc(var(--sidebar-w) + 24px);
+  }
+
+  .desktop-sidebar-collapsed .history-sidebar {
+    inset-inline-start: calc(var(--rail-w) + 24px);
+  }
+
+  .history-backdrop {
+    background: rgba(12, 18, 15, 0.18);
+  }
+}
+
+/* Phones: drawers and dialogs rise from the bottom as sheets. */
+@media (max-width: 599.98px) {
+  .history-sidebar {
+    top: max(56px, 9vh);
+    bottom: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    animation-name: sheet-up;
+  }
+
+  [dir='rtl'] .history-sidebar {
+    animation-name: sheet-up;
+  }
+
+  .history-sidebar::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    inset-inline: 0;
+    z-index: 3;
+    width: 40px;
+    height: 4px;
+    margin-inline: auto;
+    border-radius: 2px;
+    background: var(--rule-strong);
+  }
+
+  .settings-dialog-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .settings-dialog {
+    width: 100%;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .sheet-enter-from .settings-dialog,
+  .sheet-leave-to .settings-dialog {
+    transform: translateY(40px);
+  }
+}
+
+/* ---------- Brand mark sizes ---------- */
+
+.aurexis-logo-object {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.aurexis-logo-object svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.aurexis-logo-object--xs { width: 16px; height: 16px; }
+.aurexis-logo-object--sm { width: 18px; height: 18px; }
+.aurexis-logo-object--md { width: 28px; height: 28px; }
+.aurexis-logo-object--lg { width: 38px; height: 38px; }
+.aurexis-logo-object--xl { width: 56px; height: 56px; }

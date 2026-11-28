@@ -1,0 +1,254 @@
+/*
+ * Chalkmind parent assistant — design tokens.
+ *
+ * Taken from the Chalkmind logo: a stick of chalk on a dark board whose tip opens into a
+ * small network of ideas. The board (deep green-black) is the ground and the shell, chalk
+ * white is the text, chalk yellow is the one accent, and the logo's slate grey carries the
+ * secondary lines. Same values as the school console (src/sis/frontend/src/styles/tokens.css).
+ *
+ * Dark is the default because the brand lives on the board. Light keeps the board for the
+ * header and puts the conversation on clean paper.
+ *
+ * Variable names are kept from earlier systems so the components did not have to change;
+ * `--cm-blazer-*` now means the board, `--cm-gold` the chalk yellow.
+ */
+
+:root {
+  /* -- The uniform --------------------------------------------------------------- */
+  --cm-blazer-950: #0c120f;
+  --cm-blazer-900: #151d19;
+  --cm-blazer-800: #1b2520;
+  --cm-blazer-700: #232f29;
+  --cm-blazer-600: #2d3a33;
+  --cm-shirt-50: #fafaf8;
+  --cm-shirt-100: #f3f3ef;
+  --cm-shirt-200: #e6e7e1;
+  --cm-collar: #ffffff;
+  --cm-gold: #f5c842;
+  --cm-burgundy: #ff7a66;
+  --cm-on-blazer: #f2f0e9;
+  --cm-on-blazer-soft: #b8c0ba;
+  --cm-on-blazer-faint: #86918b;
+  /* The idea: the logo's yellow node, used as the "you are here" mark. */
+  --cm-stripe: var(--cm-gold);
+  /* Subject line colours, one per kind of question. */
+  --cm-line-1: #2f5bd3;
+  --cm-line-2: #0f7b6c;
+  --cm-line-3: #6a3fb5;
+  --cm-line-4: #b26a00;
+
+  --font-sans: 'Readex Pro Variable', 'Readex Pro', system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', Tahoma, sans-serif;
+  --font-arabic: var(--font-sans);
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-17: 17px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-30: 30px;
+  --fs-display: clamp(30px, 1.6rem + 1.6vw, 48px);
+
+  --track-display: -0.025em;
+  --track-heading: -0.015em;
+  --track-tight: -0.01em;
+
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  --sidebar-w: 276px;
+  --rail-w: 76px;
+  --page-w: 760px;
+  --header-h: 56px;
+  --frame: 12px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 140ms;
+  --dur-2: 240ms;
+  --dur-3: 420ms;
+
+  /* ---------- Light: paper ---------- */
+  --desk: var(--cm-shirt-100);
+  --desk-deep: var(--cm-shirt-200);
+  --paper: var(--cm-shirt-50);
+  --paper-raised: var(--cm-collar);
+  --paper-sunk: #f5f5f2;
+  --rule: #e1e3dc;
+  --rule-strong: #cdd1c8;
+  --rule-accent: rgba(245, 200, 66, 0.55);
+
+  --ink: var(--cm-blazer-600);
+  --ink-hover: var(--cm-blazer-900);
+  --ink-press: var(--cm-blazer-950);
+  --on-ink: #ffffff;
+  --accent: var(--cm-blazer-600);
+  --accent-hover: var(--cm-blazer-700);
+  --accent-soft: rgba(245, 200, 66, 0.2);
+  --accent-faint: rgba(245, 200, 66, 0.1);
+
+  --graphite: #151d19;
+  --pencil: #4b5751;
+  --faint: #5f6b65;
+
+  --wash: rgba(21, 29, 25, 0.05);
+  --wash-strong: rgba(21, 29, 25, 0.09);
+  --highlight-swipe: rgba(245, 200, 66, 0.32);
+
+  --ok: #17734a;
+  --ok-soft: rgba(23, 115, 74, 0.1);
+  --warn: #965400;
+  --warn-soft: rgba(178, 106, 0, 0.12);
+  --bad: #a61e44;
+  --bad-soft: rgba(166, 30, 68, 0.09);
+  --whatsapp: #128c4a;
+  --whatsapp-hover: #0f7a40;
+
+  /* Primary action: the blazer button. */
+  --btn-bg: var(--cm-blazer-900);
+  --btn-fg: #ffffff;
+  --btn-shadow: 0 1px 2px rgba(12, 18, 15, 0.18), 0 6px 16px -6px rgba(12, 18, 15, 0.45);
+  --btn-shadow-hover: 0 2px 4px rgba(12, 18, 15, 0.2), 0 10px 24px -8px rgba(12, 18, 15, 0.55);
+
+  /* Headline ink: solid, never gradient text. */
+  --lit: linear-gradient(var(--graphite), var(--graphite));
+  --lit-muted: var(--pencil);
+
+  /* Former liquid-glass names, now the collar: solid white, hairline, soft offset shadow. */
+  --glass-sheen: linear-gradient(transparent, transparent);
+  --glass-fill: linear-gradient(var(--paper-raised), var(--paper-raised));
+  --glass-tint: var(--paper-raised);
+  --glass-tint-strong: var(--paper-raised);
+  --glass-filter: none;
+  --glass-shadow: 0 1px 2px rgba(12, 18, 15, 0.05), 0 6px 18px -8px rgba(12, 18, 15, 0.16);
+  --glass-shadow-sm: 0 1px 2px rgba(12, 18, 15, 0.06), 0 3px 10px -4px rgba(12, 18, 15, 0.12);
+  --glass-rim: linear-gradient(var(--rule), var(--rule));
+  --thumb: var(--paper-raised);
+  --thumb-shadow: 0 0 0 1px var(--rule-strong), 0 2px 6px -2px rgba(12, 18, 15, 0.22);
+  --bubble: var(--cm-blazer-900);
+
+  --ambient-1: transparent;
+  --ambient-2: transparent;
+  --ambient-3: transparent;
+  --grain-opacity: 0;
+  --scrim: rgba(12, 18, 15, 0.42);
+
+  --shadow-sheet: 0 1px 2px rgba(12, 18, 15, 0.06), 0 8px 24px -10px rgba(12, 18, 15, 0.18);
+  --shadow-float: 0 4px 10px -2px rgba(12, 18, 15, 0.12), 0 24px 56px -18px rgba(12, 18, 15, 0.38);
+  --focus-ring: 0 0 0 3px rgba(245, 200, 66, 0.5);
+  --glow: none;
+
+  /* Names the scoped component styles were written against. */
+  --bg: var(--desk);
+  --bg2: var(--paper);
+  --text: var(--graphite);
+  --txt: var(--graphite);
+  --text-soft: var(--pencil);
+  --text-muted: var(--faint);
+  --muted: var(--pencil);
+  --muted-strong: var(--faint);
+  --line: var(--rule);
+  --line-strong: var(--rule-strong);
+  --border: var(--rule);
+  --border-color: var(--rule);
+  --surface: var(--paper-sunk);
+  --surface-soft: var(--paper-sunk);
+  --surface-strong: var(--wash-strong);
+  --surface-muted: var(--paper-sunk);
+  --surface-hover: var(--wash);
+  --card-bg: var(--paper-raised);
+  --mint: var(--ink);
+  --mint-strong: var(--ink-hover);
+  --mint-ink: var(--on-ink);
+  --danger: var(--bad);
+  --danger-soft: var(--bad-soft);
+  --warning: var(--warn);
+  --warning-soft: var(--warn-soft);
+  --success: var(--ok);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --font-micro: var(--fs-11);
+  --font-caption: var(--fs-12);
+  --font-small: var(--fs-13);
+  --font-ui: var(--fs-14);
+  --font-body: var(--fs-15);
+
+  color-scheme: light;
+}
+
+/* ---------- The board (default) ---------- */
+html[data-theme='dark'] {
+  --cm-collar: #18211c;
+
+  --desk: #111814;
+  --desk-deep: #0c120f;
+  --paper: #151d19;
+  --paper-raised: #18211c;
+  --paper-sunk: #141b17;
+  --rule: rgba(242, 240, 233, 0.09);
+  --rule-strong: rgba(242, 240, 233, 0.17);
+  --rule-accent: rgba(245, 200, 66, 0.45);
+
+  --ink: #f5c842;
+  --ink-hover: #f8d466;
+  --ink-press: #e9b92c;
+  --on-ink: #151d19;
+  --accent: #f5c842;
+  --accent-hover: #f8d466;
+  --accent-soft: rgba(245, 200, 66, 0.14);
+  --accent-faint: rgba(245, 200, 66, 0.07);
+
+  --graphite: #f2f0e9;
+  --pencil: #bcc3bd;
+  --faint: #959f99;
+
+  --wash: rgba(242, 240, 233, 0.05);
+  --wash-strong: rgba(242, 240, 233, 0.09);
+  --highlight-swipe: rgba(245, 200, 66, 0.3);
+
+  --ok: #7ed6a2;
+  --ok-soft: rgba(126, 214, 162, 0.12);
+  --warn: #f5c842;
+  --warn-soft: rgba(245, 200, 66, 0.13);
+  --bad: #ff8a78;
+  --bad-soft: rgba(255, 122, 102, 0.12);
+  --whatsapp: #1f9e58;
+  --whatsapp-hover: #25b866;
+
+  --btn-bg: #f2f0e9;
+  --btn-fg: #151d19;
+  --btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px -8px rgba(0, 0, 0, 0.6);
+  --btn-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.35), 0 10px 24px -10px rgba(245, 200, 66, 0.35);
+
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 26px -14px rgba(0, 0, 0, 0.6);
+  --glass-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px -6px rgba(0, 0, 0, 0.5);
+  --thumb: #232f29;
+  --thumb-shadow: 0 0 0 1px var(--rule-strong), 0 2px 6px -2px rgba(0, 0, 0, 0.5);
+  --bubble: #2d3a33;
+
+  --scrim: rgba(5, 8, 6, 0.66);
+  --shadow-sheet: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 4px 10px -2px rgba(0, 0, 0, 0.4), 0 24px 56px -18px rgba(0, 0, 0, 0.7);
+  --focus-ring: 0 0 0 3px rgba(245, 200, 66, 0.5);
+
+  color-scheme: dark;
+}
+
+/* The mark is drawn in chalk for the board. Wherever it sits on paper (light theme, outside
+   the board-coloured header), the chalk turns to ink so the stick keeps its shape. */
+html[data-theme='light'] .cm-mark:not(.cm-mark--on-board) .cm-mark__chalk {
+  stroke: #151d19;
+}
+
+html[data-theme='light'] .cm-mark:not(.cm-mark--on-board) .cm-mark__node {
+  fill: #ffffff;
+  stroke: #151d19;
+}

@@ -1,0 +1,1328 @@
+/*
+ * Chalkmind — the shell and the details every screen shares.
+ *
+ * Loaded last. The shell classes (`cm-*`) are new and own their layout outright; the
+ * component section below restyles the Bootstrap and legacy `sis-*` pieces that every view
+ * already renders, so the uniform reaches screens without editing each one.
+ *
+ * Layout model, phone first:
+ *   < 992px   navy top bar, content, navy bottom tab bar (four role tabs + More sheet)
+ *   ≥ 992px   navy rail on the inline-start edge, collar-white top bar, content
+ */
+
+/* =====================================================================================
+ * Browser surfaces
+ * ===================================================================================== */
+
+html,
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--cm-yellow) 42%, transparent);
+  color: var(--ink);
+}
+
+input,
+textarea {
+  caret-color: var(--cm-coral);
+}
+
+:root[data-bs-theme="dark"] input,
+:root[data-bs-theme="dark"] textarea {
+  caret-color: var(--cm-yellow);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cm-yellow);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 0.2em;
+}
+
+/* Figures line up: marks, counts, dates and codes are read down a column. */
+.table td,
+.table th,
+.sis-code,
+.sis-stat-value,
+time,
+input[type="number"],
+input[type="date"] {
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  scrollbar-color: color-mix(in srgb, var(--line-strong) 80%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+/* =====================================================================================
+ * Shell layout
+ * ===================================================================================== */
+
+.cm-app {
+  min-height: 100dvh;
+  background: var(--canvas);
+}
+
+.cm-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100dvh;
+}
+
+.cm-main {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 96rem;
+  margin-inline: auto;
+  padding: 1.1rem var(--gutter) calc(var(--cm-tabbar-h) + var(--cm-safe-bottom) + 1.5rem);
+}
+
+@media (min-width: 992px) {
+  .cm-app {
+    display: grid;
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+  }
+
+  .cm-main {
+    padding: 1.75rem var(--gutter) 2.5rem;
+  }
+}
+
+/* The staff chat route is an application pane: the stage owns the viewport. */
+.cm-app-chat .cm-stage {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.cm-app-chat .cm-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: calc(var(--cm-tabbar-h) + var(--cm-safe-bottom) + 0.5rem);
+}
+
+.cm-app-chat .cm-main > .sis-chat-route {
+  flex: 1 1 auto;
+}
+
+@media (min-width: 992px) {
+  .cm-app-chat .cm-main {
+    padding-bottom: 1rem;
+  }
+}
+
+/* =====================================================================================
+ * Brand pieces
+ * ===================================================================================== */
+
+.cm-crest {
+  flex: none;
+  display: block;
+}
+
+.cm-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.cm-wordmark-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.cm-wordmark-text strong {
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cm-wordmark-text small {
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--cm-on-board-soft);
+}
+
+.cm-signature {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+
+/* =====================================================================================
+ * Top bar
+ * ===================================================================================== */
+
+.cm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--cm-shell-h);
+  padding: env(safe-area-inset-top, 0px) 0.6rem 0 0.75rem;
+  padding-inline: 0.75rem 0.5rem;
+  background: var(--cm-board-900);
+  color: var(--cm-on-board);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 6px 18px -14px rgba(0, 0, 0, 0.6);
+}
+
+.cm-topbar-brand {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cm-topbar-brand:hover {
+  color: inherit;
+}
+
+.cm-topbar-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.cm-topbar-titles strong {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cm-topbar-titles small {
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--cm-on-board-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-topbar-context {
+  display: none;
+}
+
+.cm-topbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.cm-icon-btn {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: var(--t-colors);
+}
+
+.cm-topbar .cm-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.cm-icon-btn-quiet {
+  color: var(--ink-soft);
+}
+
+.cm-icon-btn-quiet:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.cm-badge {
+  position: absolute;
+  top: 0.3rem;
+  inset-inline-end: 0.25rem;
+  display: grid;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  place-items: center;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--cm-yellow);
+  color: var(--cm-board-950);
+  font-size: 0.66rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--cm-board-900);
+}
+
+.cm-account-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cm-account-copy {
+  display: none;
+}
+
+.cm-avatar {
+  display: grid;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cm-yellow);
+  color: var(--cm-board-950);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.cm-avatar-lg {
+  width: 2.9rem;
+  height: 2.9rem;
+  font-size: 1.15rem;
+}
+
+.cm-only-wide {
+  display: none;
+}
+
+/* The audit bell, sitting in the bar rather than floating over the page. */
+.cm-topbar .sis-audit-bell-host {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+}
+
+.cm-topbar .sis-fab-audit {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.cm-topbar .sis-fab-audit:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: inherit;
+}
+
+.cm-topbar .sis-audit-popover {
+  position: fixed;
+  top: calc(var(--cm-shell-h) + env(safe-area-inset-top, 0px) + 0.5rem);
+  bottom: auto;
+  inset-inline: 0.75rem;
+  width: auto;
+  color: var(--ink);
+  z-index: 1045;
+}
+
+@media (min-width: 992px) {
+  .cm-topbar {
+    min-height: 4.25rem;
+    padding-inline: var(--gutter);
+    gap: 0.5rem;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    color: var(--ink);
+    border-bottom: 1px solid var(--line);
+    box-shadow: none;
+    backdrop-filter: saturate(1.4) blur(10px);
+  }
+
+  .cm-topbar-brand {
+    display: none;
+  }
+
+  .cm-topbar-context {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .cm-topbar-school {
+    overflow: hidden;
+    font-size: 1.05rem;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cm-topbar .cm-icon-btn:hover,
+  .cm-topbar .sis-fab-audit:hover {
+    background: var(--surface-hover);
+  }
+
+  .cm-only-wide {
+    display: inline-grid;
+  }
+
+  .cm-account-btn {
+    padding-block: 0.25rem;
+    padding-inline: 0.3rem 0.9rem;
+    border: 1px solid var(--line);
+    margin-inline-start: 0.35rem;
+  }
+
+  .cm-account-btn:hover {
+    background: var(--surface-hover);
+  }
+
+  .cm-account-copy {
+    display: flex;
+    flex-direction: column;
+    max-width: 14rem;
+    line-height: 1.25;
+  }
+
+  .cm-account-copy strong {
+    overflow: hidden;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cm-account-copy small {
+    overflow: hidden;
+    color: var(--ink-faint);
+    font-size: 0.74rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cm-badge {
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+
+  .cm-topbar .sis-audit-popover {
+    position: absolute;
+    top: calc(100% + 0.6rem);
+    inset-inline: auto 0;
+    width: 24rem;
+  }
+}
+
+/* =====================================================================================
+ * Rail (desktop)
+ * ===================================================================================== */
+
+.cm-rail {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .cm-rail {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    height: 100dvh;
+    padding: 1.35rem 0.85rem 1.1rem;
+    overflow-y: auto;
+    background: var(--cm-board-900);
+    color: var(--cm-on-board);
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  }
+
+  :root[data-bs-theme="dark"] .cm-rail {
+    background: var(--cm-board-950);
+    box-shadow: inset -1px 0 0 rgba(242, 240, 233, 0.08);
+  }
+}
+
+.cm-rail-brand {
+  padding-inline: 0.55rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cm-rail-brand:hover {
+  color: inherit;
+}
+
+.cm-rail-nav {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.cm-rail-heading {
+  margin: 0 0 0.35rem;
+  padding-inline: 0.8rem;
+  color: var(--cm-on-board-faint);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.cm-rail-group ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cm-rail-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.65rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 10px;
+  color: var(--cm-on-board-soft);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: var(--t-colors);
+}
+
+.cm-rail-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.cm-rail-link.is-active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* The idea dot from the logo: the one mark that always means "you are here". */
+.cm-rail-link.is-active::before {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 0.3rem;
+  width: 6px;
+  height: 6px;
+  content: "";
+  border-radius: 50%;
+  background: var(--cm-yellow);
+  box-shadow: 0 0 0 3px rgba(245, 200, 66, 0.18);
+  transform: translateY(-50%);
+}
+
+.cm-rail-link.is-active svg {
+  color: var(--cm-yellow);
+}
+
+.cm-rail-signature {
+  margin: auto 0 0;
+  padding-inline: 0.8rem;
+  color: var(--cm-on-board-faint);
+  font-size: 0.72rem;
+}
+
+/* =====================================================================================
+ * Tab bar (phone and tablet)
+ * ===================================================================================== */
+
+.cm-tabbar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1030;
+  display: grid;
+  grid-template-columns: repeat(var(--cm-tab-count, 5), minmax(0, 1fr));
+  height: calc(var(--cm-tabbar-h) + var(--cm-safe-bottom));
+  padding: 0 0.25rem var(--cm-safe-bottom);
+  background: var(--cm-board-900);
+  box-shadow: 0 -10px 24px -18px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-bs-theme="dark"] .cm-tabbar {
+  background: var(--cm-board-950);
+  box-shadow: inset 0 1px 0 rgba(242, 240, 233, 0.1);
+}
+
+@media (min-width: 992px) {
+  .cm-tabbar {
+    display: none;
+  }
+}
+
+.cm-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.35rem 0.1rem 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--cm-on-board-faint);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.cm-tab:hover {
+  color: var(--cm-on-board);
+}
+
+.cm-tab-icon {
+  display: grid;
+  width: 3.25rem;
+  height: 1.95rem;
+  place-items: center;
+  border-radius: 999px;
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+
+.cm-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-tab.is-active {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.cm-tab.is-active .cm-tab-icon {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--cm-yellow);
+}
+
+.cm-tab.is-active::before {
+  position: absolute;
+  top: 0.3rem;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  content: "";
+  border-radius: 50%;
+  background: var(--cm-yellow);
+  transform: translateX(-50%);
+}
+
+/* =====================================================================================
+ * More sheet
+ * ===================================================================================== */
+
+.cm-sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background: var(--veil);
+  animation: cm-fade-in var(--dur-base) var(--ease-out);
+}
+
+.cm-sheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1041;
+  display: flex;
+  flex-direction: column;
+  max-height: 88dvh;
+  padding-bottom: var(--cm-safe-bottom);
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xl);
+  animation: cm-sheet-in var(--dur-slow) var(--ease-out);
+}
+
+.cm-sheet-grip {
+  flex: none;
+  width: 2.5rem;
+  height: 4px;
+  margin: 0.6rem auto 0.15rem;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.cm-sheet-account {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 1rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.cm-sheet-account-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.cm-sheet-account-copy strong {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.cm-sheet-account-copy small {
+  color: var(--ink-faint);
+  font-size: 0.8rem;
+}
+
+.cm-sheet-body {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1rem 1rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cm-sheet-year {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.55rem 0.55rem 0.55rem 0.9rem;
+  padding-inline: 0.9rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-subtle);
+}
+
+.cm-sheet-year > span {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.cm-sheet-year label {
+  flex: 0 1 auto;
+  margin: 0;
+}
+
+.cm-sheet-group h2 {
+  margin: 0 0 0.55rem;
+  color: var(--ink-faint);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cm-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.cm-sheet-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 5.25rem;
+  padding: 0.65rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition: var(--t-colors);
+}
+
+.cm-sheet-tile svg {
+  color: var(--ink-accent);
+}
+
+.cm-sheet-tile:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.cm-sheet-tile.is-active {
+  border-color: transparent;
+  background: var(--cm-board-900);
+  color: #ffffff;
+}
+
+.cm-sheet-tile.is-active svg {
+  color: var(--cm-yellow);
+}
+
+.cm-sheet-actions {
+  display: grid;
+  gap: 0.2rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.cm-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cm-sheet-row:hover {
+  background: var(--surface-hover);
+}
+
+.cm-sheet-row svg {
+  color: var(--ink-soft);
+}
+
+.cm-sheet-row-danger,
+.cm-sheet-row-danger svg {
+  color: var(--bad-ink);
+}
+
+/* On a wide screen the same sheet is the account menu, dropped from the top bar. */
+@media (min-width: 992px) {
+  .cm-sheet {
+    top: 4.85rem;
+    bottom: auto;
+    inset-inline: auto var(--gutter);
+    width: 25rem;
+    max-height: calc(100dvh - 6rem);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    animation: cm-pop-in var(--dur-base) var(--ease-out);
+  }
+
+  .cm-sheet-grip {
+    display: none;
+  }
+
+  .cm-sheet-account {
+    padding-top: 1rem;
+  }
+
+  .cm-sheet-veil {
+    background: transparent;
+  }
+}
+
+/* =====================================================================================
+ * Footer and floating chat
+ * ===================================================================================== */
+
+.cm-footer {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .cm-footer {
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 1rem var(--gutter) 1.25rem;
+    border-top: 1px solid var(--line);
+    color: var(--ink-faint);
+    font-size: 0.75rem;
+  }
+
+  .cm-footer a {
+    color: inherit;
+  }
+}
+
+@media (max-width: 991.98px) {
+  .sis-fab-chat {
+    display: none !important;
+  }
+}
+
+@media (min-width: 992px) {
+  .sis-fab-chat {
+    bottom: 1.75rem !important;
+    background: var(--cm-board-900) !important;
+    border: 0 !important;
+    box-shadow: var(--shadow-lg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .sis-fab-chat:hover {
+    background: var(--cm-board-700) !important;
+    box-shadow: var(--shadow-xl) !important;
+    transform: translateY(-2px) !important;
+  }
+
+  .sis-fab-chat svg {
+    color: var(--cm-yellow);
+  }
+
+  .sis-fab-chat .cm-badge {
+    top: -0.3rem;
+    inset-inline-end: -0.3rem;
+  }
+
+  :root[data-bs-theme="dark"] .sis-fab-chat {
+    background: var(--cm-yellow) !important;
+    color: var(--cm-board-950) !important;
+  }
+
+  :root[data-bs-theme="dark"] .sis-fab-chat svg {
+    color: var(--cm-board-950);
+  }
+}
+
+/* =====================================================================================
+ * Sign in
+ * ===================================================================================== */
+
+.cm-signin {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--canvas);
+}
+
+.cm-signin-jacket {
+  position: relative;
+  padding: calc(1rem + env(safe-area-inset-top, 0px)) 1.25rem 3rem;
+  background: var(--cm-board-900);
+  color: var(--cm-on-board);
+}
+
+.cm-signin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cm-lang-toggle {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: var(--t-colors);
+}
+
+.cm-lang-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cm-signin-pitch {
+  max-width: 32rem;
+  margin-top: 2.5rem;
+}
+
+.cm-signin-pitch h1 {
+  margin: 0 0 0.8rem;
+  color: #ffffff;
+  font-size: clamp(1.85rem, 1.35rem + 2.4vw, 3rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.cm-signin-pitch p {
+  max-width: 40ch;
+  margin: 0;
+  color: var(--cm-on-board-soft);
+  font-size: 0.98rem;
+  line-height: 1.7;
+}
+
+.cm-stripe-band {
+  display: none;
+}
+
+.cm-signin-sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rem;
+  padding: 2rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.cm-signin-form {
+  display: grid;
+  gap: 1.05rem;
+  width: 100%;
+  max-width: 26rem;
+}
+
+.cm-signin-form h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 650;
+}
+
+.cm-signin-hint {
+  margin: -0.6rem 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.cm-field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.cm-field label {
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.cm-field .form-control {
+  min-height: 3.1rem;
+  border-radius: 12px;
+  font-size: 1rem;
+}
+
+.cm-signin-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--bad-line);
+  border-radius: 12px;
+  background: var(--bad-wash);
+  color: var(--bad-ink);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.cm-signin-error svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.cm-btn-commit {
+  position: relative;
+  min-height: 3.15rem;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  border-radius: 12px !important;
+  font-size: 1rem !important;
+  font-weight: 600 !important;
+}
+
+.cm-btn-commit::after {
+  display: none;
+}
+
+@media (min-width: 992px) {
+  .cm-signin {
+    flex-direction: row;
+  }
+
+  .cm-signin-jacket {
+    display: flex;
+    flex: 0 0 44%;
+    flex-direction: column;
+    padding: 2.5rem 3.25rem;
+  }
+
+  .cm-signin-pitch {
+    margin-block: auto;
+  }
+
+
+  .cm-signin-sheet {
+    justify-content: center;
+  }
+
+  .cm-signin-sheet .cm-signature {
+    margin-top: 1rem;
+  }
+}
+
+/* =====================================================================================
+ * Components every view already renders
+ * ===================================================================================== */
+
+/* Page headings sit on the shirt, not in a box. */
+.cm-main h1,
+.cm-main .h1 {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.btn {
+  font-weight: 550;
+  border-radius: 10px;
+}
+
+.btn-primary {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 12px -6px rgba(0, 0, 0, 0.35);
+}
+
+.form-control,
+.form-select {
+  border-radius: 10px;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--cm-board-500);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.card {
+  border-color: var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--theme-card-shadow);
+}
+
+.table > thead th {
+  color: var(--ink-faint);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sis-progress {
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 1050;
+  height: 3px;
+  background: var(--cm-yellow);
+}
+
+/* School strip (admins with several schools): sits under the bar, on the shirt. */
+.cm-stage > nav[aria-label] {
+  background: var(--canvas) !important;
+}
+
+/* =====================================================================================
+ * Motion
+ * ===================================================================================== */
+
+@keyframes cm-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cm-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes cm-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-sheet,
+  .cm-sheet-veil {
+    animation: none;
+  }
+}
+
+@media print {
+  .cm-rail,
+  .cm-tabbar,
+  .cm-topbar {
+    display: none !important;
+  }
+}
+
+/* Legacy floating-bell offsets must not follow the bell into the bar. */
+.cm-topbar .sis-audit-bell-host {
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+}
+
+.cm-year-select,
+.cm-year-select * {
+  font-family: var(--font-ui) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-main .table > thead th,
+.cm-main .table thead th {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+/* =====================================================================================
+ * Attendance marks: a fixed cell beside every child, read at a glance down the register.
+ * Filled = present, struck = absent, half = late, outlined = excused. Colour repeats the
+ * meaning; the cell shape carries it on its own.
+ * ===================================================================================== */
+
+.sis-attendance-mark::before {
+  display: inline-block;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-inline-end: 0.4rem;
+  content: "";
+  vertical-align: -0.1em;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.sis-attendance-mark.is-ok::before {
+  background: currentColor;
+}
+
+.sis-attendance-mark.is-bad::before {
+  background: linear-gradient(135deg, transparent 40%, currentColor 40% 60%, transparent 60%);
+}
+
+.sis-attendance-mark.is-warn::before {
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+
+.sis-attendance-states > .sis-attendance-choice {
+  min-height: 2.75rem;
+  border-radius: 10px !important;
+  font-weight: 600;
+}
+
+/* Legacy login rules centred a card; the Chalkmind sign-in fills the viewport. */
+.cm-signin.sis-login-page {
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  padding: 0 !important;
+  background: var(--canvas) !important;
+}
+
+/* The year picker brings its own "Year" label; the sheet already names the row. */
+.cm-sheet-year label > span {
+  display: none !important;
+}
+
+/* On a wide screen the rail already holds every screen and the bar holds the year:
+   the account menu keeps only the person, settings and sign-out. */
+@media (min-width: 992px) {
+  .cm-sheet-year,
+  .cm-sheet-group {
+    display: none;
+  }
+
+  .cm-sheet-actions {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .cm-sheet .cm-signature {
+    display: none;
+  }
+}
+
+/* =====================================================================================
+ * Logo
+ * ===================================================================================== */
+
+.cm-mark {
+  flex: none;
+  display: block;
+}
+
+.cm-wordmark-text strong,
+.cm-topbar-titles strong {
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+
+.cm-signin-mark {
+  margin-bottom: 1.5rem;
+}
+
+@media (min-width: 992px) {
+  .cm-signin-mark {
+    width: 104px;
+    height: 104px;
+  }
+}
+
+/* Primary actions on the board read as chalk-yellow; on paper they are the board itself. */
+:root[data-bs-theme="dark"] .btn-primary {
+  box-shadow: 0 6px 18px -10px rgba(245, 200, 66, 0.6);
+}
+
+.cm-sheet-tile:hover,
+.cm-rail-link:hover,
+.cm-tab:hover {
+  text-decoration: none;
+}
+
+:root[data-bs-theme="dark"] .cm-sheet-tile.is-active {
+  background: var(--cm-yellow);
+  color: var(--cm-board-900);
+}
+
+:root[data-bs-theme="dark"] .cm-sheet-tile.is-active svg {
+  color: var(--cm-board-900);
+}
+
+.cm-tab:focus-visible,
+.cm-account-btn:focus-visible,
+.cm-icon-btn:focus-visible {
+  outline: 2px solid var(--cm-yellow);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
+.cm-tab:focus:not(:focus-visible),
+.cm-account-btn:focus:not(:focus-visible) {
+  outline: none;
+}

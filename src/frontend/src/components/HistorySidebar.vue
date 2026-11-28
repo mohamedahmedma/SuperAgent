@@ -1,34 +1,31 @@
 <template>
   <div v-if="sessionStore.showHistorySidebar" class="history-backdrop" @click.self="closeHistory">
-    <aside class="history-sidebar">
+    <aside class="history-sidebar" :dir="language === 'ar' ? 'rtl' : 'ltr'" :lang="language">
       <div class="history-header">
-        <div>
-          <span class="panel-eyebrow">Conversation memory</span>
-          <h2>Conversation History</h2>
-        </div>
-        <button type="button" class="close-btn" aria-label="Close conversation history" @click="closeHistory">
-          <i class="fa-solid fa-xmark"></i>
+        <h2>{{ t.title }}</h2>
+        <button type="button" class="close-btn" :aria-label="t.close" @click="closeHistory">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
 
       <div class="history-summary">
-        <span><strong>{{ sessionStore.sessions.length }}</strong> sessions</span>
+        <span><strong>{{ sessionStore.sessions.length }}</strong> {{ t.count(sessionStore.sessions.length) }}</span>
         <button type="button" @click="refreshSessions">
-          <i class="fa-solid fa-rotate" :class="{ 'fa-spin': refreshing }"></i>
-          Refresh
+          <i class="fa-solid fa-rotate" :class="{ 'fa-spin': refreshing }" aria-hidden="true"></i>
+          {{ t.refresh }}
         </button>
       </div>
 
       <label class="history-search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <input v-model="search" type="search" placeholder="Search conversations" aria-label="Search conversations" />
+        <input v-model="search" type="search" :placeholder="t.search" :aria-label="t.search" />
       </label>
 
       <div class="history-list">
         <div v-if="sessionStore.sessions.length === 0" class="empty-history">
-          <span class="empty-icon"><i class="fa-regular fa-comments"></i></span>
-          <h3>No history yet</h3>
-          <p>Start a new conversation and Agent will save it here for you.</p>
+          <span class="empty-icon"><i class="fa-regular fa-comments" aria-hidden="true"></i></span>
+          <h3>{{ t.emptyTitle }}</h3>
+          <p>{{ t.emptyText }}</p>
         </div>
 
         <article
@@ -39,10 +36,10 @@
           <button type="button" class="session-body" @click="onLoadSession(session.session_id)">
             <span class="session-state-dot" aria-hidden="true"></span>
             <span class="session-info">
-              <strong class="session-title">{{ session.title || 'Untitled session' }}</strong>
+              <strong class="session-title">{{ session.title || t.untitled }}</strong>
               <span class="session-meta">
-                <span>{{ session.message_count }} messages</span>
-                <span v-if="session.isStreaming" class="session-status">Generating</span>
+                <span>{{ t.messages(session.message_count) }}</span>
+                <span v-if="session.isStreaming" class="session-status">{{ t.generating }}</span>
                 <span>{{ formatDate(session.updated_at) }}</span>
               </span>
             </span>
@@ -50,11 +47,11 @@
           <button
             type="button"
             class="history-delete-btn"
-            title="Delete session"
-            aria-label="Delete session"
+            :title="t.delete"
+            :aria-label="t.delete"
             @click.stop="onDeleteSession(session.session_id)"
           >
-            <i class="fa-regular fa-trash-can"></i>
+            <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
           </button>
         </article>
       </div>
@@ -66,6 +63,28 @@
 import { computed, ref } from 'vue';
 import { useChatStore } from '@/stores/chat';
 import { useSessionStore } from '@/stores/sessions';
+
+const props = withDefaults(defineProps<{ language?: 'en' | 'ar' }>(), { language: 'ar' });
+
+const copy = {
+  en: {
+    title: 'History', close: 'Close conversation history', refresh: 'Refresh',
+    count: (n: number) => (n === 1 ? 'conversation' : 'conversations'),
+    search: 'Search conversations', emptyTitle: 'No conversations yet',
+    emptyText: 'Every conversation you start is kept here, newest first.',
+    untitled: 'Untitled conversation', generating: 'Writing an answer…', delete: 'Delete conversation',
+    messages: (n: number) => (n === 1 ? '1 message' : `${n} messages`),
+  },
+  ar: {
+    title: 'السجل', close: 'إغلاق سجل المحادثات', refresh: 'تحديث',
+    count: (n: number) => (n === 1 ? 'محادثة' : 'محادثات'),
+    search: 'ابحث في المحادثات', emptyTitle: 'لا توجد محادثات بعد',
+    emptyText: 'كل محادثة تبدؤها تُحفظ هنا، الأحدث أولًا.',
+    untitled: 'محادثة بلا عنوان', generating: 'يكتب الإجابة…', delete: 'حذف المحادثة',
+    messages: (n: number) => (n === 1 ? 'رسالة واحدة' : `${n} رسائل`),
+  },
+} as const;
+const t = computed(() => copy[props.language]);
 
 const chatStore = useChatStore();
 const sessionStore = useSessionStore();
@@ -131,8 +150,8 @@ const onDeleteSession = async (sessionId: string) => {
 
 const formatDate = (value: string) => {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Just now';
-  return new Intl.DateTimeFormat('en-US', {
+  if (Number.isNaN(date.getTime())) return props.language === 'ar' ? 'الآن' : 'Just now';
+  return new Intl.DateTimeFormat(props.language === 'ar' ? 'ar-EG' : 'en-US', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
