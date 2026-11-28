@@ -22,7 +22,7 @@
   --cm-board-600: #2d3a33;
   --cm-board-500: #7c8a83;   /* the logo's slate line */
   --cm-paper-50:  #fafaf8;
-  --cm-paper-100: #f3f3ef;   /* light page */
+  --cm-paper-100: #f5f5f1;   /* light page */
   --cm-paper-200: #e6e7e1;
   --cm-paper-300: #d3d6cf;
   --cm-surface: #ffffff;
@@ -82,7 +82,7 @@
 
   --theme-primary: var(--cm-board-900);
   --theme-primary-rgb: 21, 29, 25;
-  --theme-primary-hover: var(--cm-board-700);
+  --theme-primary-hover: var(--cm-board-950);
   --theme-primary-ink: #ffffff;
   --theme-primary-wash: rgba(245, 200, 66, 0.16);
 

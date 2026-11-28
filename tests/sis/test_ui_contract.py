@@ -745,164 +745,125 @@ def test_the_accent_is_not_spent_on_ordinary_buttons() -> None:
     )
 
 
-#: The measured contrast of the action pair, and the floor this test holds it to.
-#:
-#: 4.5:1 is the WCAG AA floor for text of this size, and this pair does not meet it. White on
-#: #007AFF measures 4.02:1. That is a deliberate choice and it is also a large improvement on
-#: what it replaced: the action colour used to be #8E8E8E carrying a #DADADC label, which
-#: measured 2.35:1 and was itself a knowingly-accepted failure.
-#:
-#: Why the accent is spent here at all, having been kept off controls everywhere else: the
-#: panels are grey now, and a grey button on a grey panel has no shape. systemBlue with a white
-#: label is the platform's prominent button and is what the design owner asked for.
-#:
-#: What the floor still buys: the pair cannot get worse without failing. Lightening the fill,
-#: greying the label, or swapping either for a neighbour in the ramp all land under 4.0 and are
-#: caught. The only thing not asserted is the AA gap that was accepted on purpose.
-ACTION_CONTRAST_FLOOR = 4.0
+#: The marker that starts the dark theme block; everything above it is the light theme.
+DARK_THEME_MARKER = ':root[data-bs-theme="dark"]'
 
-#: What AA would require, kept here so the gap is a number in the file rather than a memory.
+#: WCAG AA for text of this size. The Chalkmind action pairs (white on the board, board on
+#: chalk yellow) clear it by a wide margin, so they are held to AA rather than to a floor.
 AA_FLOOR = 4.5
 
 
-def test_the_action_colour_is_systemblue_with_its_stated_label() -> None:
-    """`--action` is #007AFF, its label is white, and the pair has not drifted.
+def _hex_luminance(colour: str) -> float:
+    def channel(part: str) -> float:
+        value = int(part, 16) / 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
 
-    Three assertions, because each alone permits a wrong answer. The fill is pinned to the blue
-    it was specified as — an earlier pass made it the anchor grey, and before that near-black,
-    both of which are different designs. The label is pinned to white, so neither half can move
-    while the other stays put. And the ratio between them is measured rather than trusted, so a
-    later edit cannot quietly make the label fainter than what was accepted.
+    return (
+        0.2126 * channel(colour[1:3])
+        + 0.7152 * channel(colour[3:5])
+        + 0.0722 * channel(colour[5:7])
+    )
 
-    This test asserts a floor rather than WCAG AA on this one pair; see
-    `ACTION_CONTRAST_FLOOR` for why, and for what it asserts instead.
-    """
-    tokens = _css("tokens.css")
+
+def _contrast(one: str, other: str) -> float:
+    first, second = _hex_luminance(one), _hex_luminance(other)
+    return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+
+
+def _theme_blocks(tokens: str) -> tuple[str, str]:
+    """The light (`:root`) block and the dark block. Dark overrides light."""
+    split = tokens.index(DARK_THEME_MARKER)
+    return tokens[:split], tokens[split:]
+
+
+def _resolver(*scopes: str):
+    """Resolve a custom property to its literal value, looking in each scope in order."""
 
     def resolve(name: str) -> str:
-        """Follow the small chain of semantic theme variables to its literal colour."""
         current = name
-        for _ in range(4):
-            declaration = re.search(rf"{current}\s*:\s*([^;]+);", tokens)
-            assert declaration, f"{current} is not defined"
-            value = declaration.group(1).strip()
+        for _ in range(6):
+            value = None
+            for scope in scopes:
+                declaration = re.search(rf"{re.escape(current)}\s*:\s*([^;]+);", scope)
+                if declaration:
+                    value = declaration.group(1).strip()
+                    break
+            assert value is not None, f"{current} is not defined"
             reference = re.fullmatch(r"var\((--[\w-]+)\)", value)
             if not reference:
                 return value.lower()
             current = reference.group(1)
         raise AssertionError(f"{name} contains an unexpectedly deep or cyclic variable chain")
 
-    assert resolve("--action") == "#007aff", (
-        f"--action is {resolve('--action')}; the action colour is specified as #007AFF, Apple's "
-        "systemBlue. A grey fill is a different design decision and was not the one asked for."
+    return resolve
+
+
+def test_the_action_colour_is_the_chalkmind_board_with_a_white_label() -> None:
+    """`--action` is the Chalkmind board (#151D19) with a white label, and both themes clear AA.
+
+    The palette comes from the Chalkmind logo: the board, chalk and chalk yellow. On the light
+    theme the committing button is the board itself; on the dark theme it is chalk yellow with a
+    board-coloured label. Both halves of the light pair are pinned so neither can move while the
+    other stays put, and the ratio is measured in both themes rather than trusted.
+    """
+    light, dark = _theme_blocks(_css("tokens.css"))
+    resolve_light = _resolver(light)
+
+    assert resolve_light("--action") == "#151d19", (
+        f"--action is {resolve_light('--action')}; the action colour is specified as the "
+        "Chalkmind board #151D19, taken from the logo."
     )
-    assert resolve("--action-ink") == "#ffffff", (
-        f"--action-ink is {resolve('--action-ink')}; the label on the action colour is "
-        "specified as white. Pinned because it is the half of this pair that has now moved "
-        "twice, and an unpinned half drifts."
-    )
-
-    def luminance(colour: str) -> float:
-        def channel(part: str) -> float:
-            value = int(part, 16) / 255
-            return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-
-        red, green, blue = channel(colour[1:3]), channel(colour[3:5]), channel(colour[5:7])
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-    def contrast(one: str, other: str) -> float:
-        first, second = luminance(one), luminance(other)
-        return (max(first, second) + 0.05) / (min(first, second) + 0.05)
-
-    ratio = contrast(resolve("--action"), resolve("--action-ink"))
-    assert ratio >= ACTION_CONTRAST_FLOOR, (
-        f"the label on the action colour measures {ratio:.2f}:1, under the "
-        f"{ACTION_CONTRAST_FLOOR}:1 this pair was accepted at. It is already below the "
-        f"{AA_FLOOR}:1 WCAG AA floor by a deliberate decision, and making it fainter still is "
-        "not covered by that decision."
+    assert resolve_light("--action-ink") == "#ffffff", (
+        f"--action-ink is {resolve_light('--action-ink')}; the label on the board is white."
     )
 
+    for theme, resolve in (("light", resolve_light), ("dark", _resolver(dark, light))):
+        ratio = _contrast(resolve("--action"), resolve("--action-ink"))
+        assert ratio >= AA_FLOOR, (
+            f"in the {theme} theme the label on the action colour measures {ratio:.2f}:1, "
+            f"under the {AA_FLOOR}:1 WCAG AA floor"
+        )
 
-def test_the_action_hover_darkens_so_a_light_label_survives_it() -> None:
+
+def test_the_action_hover_never_fades_its_label() -> None:
     """Hover must not be the state in which the button's own text disappears.
 
-    The direction is a consequence of the label rather than a taste. While the label was
-    near-black, `--action-hover` lightened, because darkening a mid tone closes the gap to a
-    dark label. The label is white now, so the arithmetic inverts and hover has to darken
-    instead. The failure this guards against is precise and nasty: the text fades at the exact
-    moment the pointer is on it, which is the one moment nobody screenshots.
-
-    Asserted as "hover is no worse than resting" rather than as a particular shade, so the
-    colour stays a design choice while the direction stays a rule.
+    With a white label on the board, hover has to darken; with a board label on chalk yellow
+    (the dark theme), hover has to lighten. Asserted as "hover is no worse than resting" in
+    each theme, so the shade stays a design choice while the direction stays a rule.
     """
-    tokens = _css("tokens.css")
+    light, dark = _theme_blocks(_css("tokens.css"))
 
-    def luminance(colour: str) -> float:
-        def channel(part: str) -> float:
-            value = int(part, 16) / 255
-            return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-
-        return (
-            0.2126 * channel(colour[1:3])
-            + 0.7152 * channel(colour[3:5])
-            + 0.0722 * channel(colour[5:7])
-        )
-
-    def contrast(one: str, other: str) -> float:
-        first, second = luminance(one), luminance(other)
-        return (max(first, second) + 0.05) / (min(first, second) + 0.05)
-
-    # Every theme block declares the trio, and each is checked on its own: the toggle's copy of
-    # the dark theme is written out separately from the media query's, and a fix applied to one
-    # and not the other is exactly the bug that duplication invites.
-    blocks = list(
-        zip(
-            re.findall(r"--theme-primary:\s*(#[0-9a-fA-F]{6});", tokens),
-            re.findall(r"--theme-primary-hover:\s*(#[0-9a-fA-F]{6});", tokens),
-            re.findall(r"--theme-primary-ink:\s*(#[0-9a-fA-F]{6});", tokens),
-        )
-    )
-    assert len(blocks) == 3, (
-        f"expected the action trio in all three theme blocks, found {len(blocks)}. The light "
-        "theme, the `prefers-color-scheme` block and the `[data-theme=dark]` block each declare "
-        "it, and a block missing from this list is a theme nobody is checking."
-    )
-
-    for action, hover, ink in blocks:
-        resting = contrast(action, ink)
-        hovered = contrast(hover, ink)
+    for theme, resolve in (("light", _resolver(light)), ("dark", _resolver(dark, light))):
+        action = resolve("--theme-primary")
+        hover = resolve("--theme-primary-hover")
+        ink = resolve("--theme-primary-ink")
+        resting = _contrast(action, ink)
+        hovered = _contrast(hover, ink)
         assert hovered >= resting, (
-            f"hovering drops the label from {resting:.2f}:1 to {hovered:.2f}:1. The hover fill "
-            f"({hover}) moves toward the label ({ink}) instead of "
-            "away from it, so the button's own text fades as the pointer lands on it."
+            f"in the {theme} theme hovering drops the label from {resting:.2f}:1 to "
+            f"{hovered:.2f}:1. The hover fill ({hover}) moves toward the label ({ink}) instead "
+            "of away from it, so the button's own text fades as the pointer lands on it."
         )
 
 
-def test_the_grey_ramp_is_apples_and_anchored_on_the_stated_grey() -> None:
-    """#8E8E93 is `--grey-500`, and every step carries Apple's cool cast and no other.
+def test_the_grey_ramp_carries_the_boards_green_cast_and_no_other() -> None:
+    """`--grey-500` is #7F8780, and every step leans the same quiet green as the board.
 
-    This replaced a test that asserted the opposite. The ramp used to be strictly neutral —
-    channels within two points of each other — on the argument that a tinted grey reads as a
-    colour beside white. The design owner asked for Apple's system greys instead, and those are
-    tinted by construction: systemGray is #8E8E93, five points of blue over red.
+    The Chalkmind board (#151D19) and the logo's slate (#7C8A83) are greys with a little green
+    in them, so the ramp is built the same way. What is worth pinning is "one cast, applied
+    consistently": a step that drifts warm or blue, or carries a cast much deeper than its
+    neighbours, is the one that will look wrong, and that is what an accidental edit produces.
 
-    So the property worth pinning is not "no cast" but "one cast, applied consistently". A step
-    that drifts warm, or carries a cast several times deeper than its neighbours, is the one
-    that will look wrong in the ramp — and that is what an accidental edit produces.
-
-    Three checks, and each catches a different accident:
-
-      red == green          the cast lives in the blue channel alone, as Apple's does
-      blue >= red           no step goes warm
-      blue - red <= 6       a cast, not a colour
+      green is the top channel          the cast lives in green, as the board's does
+      green - min(red, blue) <= 12      a cast, not a colour
     """
     tokens = _css("tokens.css")
 
     anchor = re.search(r"--grey-500\s*:\s*(#[0-9a-fA-F]{6})", tokens)
     assert anchor, "--grey-500 is not defined"
-    assert anchor.group(1).lower() == "#8e8e93", (
-        f"--grey-500 is {anchor.group(1)}; the ramp is specified to be anchored on #8E8E93, "
-        "Apple's systemGray"
+    assert anchor.group(1).lower() == "#7f8780", (
+        f"--grey-500 is {anchor.group(1)}; the ramp is specified to be anchored on #7F8780"
     )
 
     wrong: list[str] = []
@@ -910,37 +871,26 @@ def test_the_grey_ramp_is_apples_and_anchored_on_the_stated_grey() -> None:
         red = int(value[1:3], 16)
         green = int(value[3:5], 16)
         blue = int(value[5:7], 16)
-        if red != green:
-            wrong.append(f"{name} {value} has a red/green split; the cast belongs to blue alone")
-        elif blue < red:
-            wrong.append(f"{name} {value} is warm; every step in this ramp leans cool")
-        elif blue - red > 6:
-            wrong.append(f"{name} {value} is tinted {blue - red} points, deeper than a cast")
-    assert not wrong, "the ramp is Apple's system greys; these steps are not:\n  " + "\n  ".join(
-        wrong
+        if green < red or green < blue:
+            wrong.append(f"{name} {value} is not led by green, the board's cast")
+        elif green - min(red, blue) > 12:
+            wrong.append(
+                f"{name} {value} is tinted {green - min(red, blue)} points, deeper than a cast"
+            )
+    assert not wrong, "the ramp follows the board's green-grey; these steps do not:\n  " + (
+        "\n  ".join(wrong)
     )
 
 
 def test_the_page_colour_is_one_token_and_every_surface_follows_it() -> None:
-    """`--tint` is the page, and the six surfaces on it are mixed from it. Nothing is hand-set.
+    """The page and every surface on it each point at one centralized theme variable.
 
-    This is what makes the page colour a setting rather than a constant. The dialog writes one
-    custom property onto `<html>`; if a surface names a ramp step directly it stops following,
-    and the result is the failure that makes configurable themes look cheap — a page in the
-    colour somebody chose, carrying panels in the colour somebody else chose.
-
-    The derivation is checked by structure rather than by value, because the values are the
-    point of being able to change them. What is pinned is that each surface is a `color-mix`
-    *of the tint*, and that the three surfaces which are meant to BE the page colour say so
-    with a plain `var(--tint)`.
-
-    `--field` is the one to watch. On a grey panel a control has to be the page colour or it is
-    invisible; it is in the "is the tint" group for exactly that reason, and a later edit that
-    points it at a ramp step would pass every other check in this file.
+    If a surface names a ramp step or a literal colour directly, it stops following the theme,
+    and the result is the failure that makes themes look cheap: a page in one colour carrying
+    panels in another. Checked by structure rather than by value, because the values are the
+    point of being able to change them.
     """
-    tokens = _css("tokens.css")
-
-    light = tokens[: tokens.index("@media (prefers-color-scheme: dark)")]
+    light, _ = _theme_blocks(_css("tokens.css"))
 
     expected_sources = {
         "--canvas": "--theme-bg-canvas",
@@ -961,49 +911,28 @@ def test_the_page_colour_is_one_token_and_every_surface_follows_it() -> None:
 
 
 def test_the_default_page_is_off_white_rather_than_white() -> None:
-    """The stated default: near white, with a little black in it. Not #FFFFFF.
+    """The light page is near white with a little of the board in it. Not #FFFFFF.
 
-    A pure white page and a grey panel are separated by the panel fill alone, and that fill is
-    the first thing to disappear on the cheap office monitors this actually runs on. Starting
-    the page a couple of points below white gives every surface above it somewhere to sit.
-
-    Asserted as a band rather than as an exact hex, because which off-white is a taste and the
-    dialog offers five. What is not a taste is the two ways it can be wrong: pure white, which
-    is the value this replaced, and anything dark enough to need the light theme's inks
-    rethought.
+    A pure white page and a white panel are separated by nothing but a hairline, the first
+    thing to disappear on the cheap screens this runs on. Asserted as a band rather than an
+    exact hex: which off-white is a taste, while pure white and anything dark enough to need the
+    light theme's inks rethought are the two ways it can be wrong.
     """
-    tokens = _css("tokens.css")
+    light, dark = _theme_blocks(_css("tokens.css"))
+    tint = _resolver(light)("--theme-bg-canvas")
+    assert re.fullmatch(r"#[0-9a-f]{6}", tint), f"--theme-bg-canvas resolves to {tint}"
+    assert tint != "#ffffff", "the light page is pure white again; it is meant to be off-white."
 
-    light = tokens[: tokens.index("@media (prefers-color-scheme: dark)")]
-    declared = re.search(r"--theme-bg-canvas\s*:\s*(#[0-9a-fA-F]{6})\s*;", light)
-    assert declared, "the light theme does not declare a --theme-bg-canvas"
-    tint = declared.group(1).lower()
-
-    assert tint != "#ffffff", (
-        "the default page is pure white again. The design asks for an off-white with a little "
-        "black in it; white is offered in the dialog as one of five papers, not as the default."
-    )
-
-    def channel(part: str) -> float:
-        value = int(part, 16) / 255
-        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
-
-    luminance = (
-        0.2126 * channel(tint[1:3]) + 0.7152 * channel(tint[3:5]) + 0.0722 * channel(tint[5:7])
-    )
+    luminance = _hex_luminance(tint)
     assert 0.9 <= luminance < 1.0, (
-        f"the default page {tint} has a relative luminance of {luminance:.3f}. It is meant to be "
-        "just below white -- far enough down to give the panels somewhere to sit, nowhere near "
-        "far enough to change what colour the text on it has to be."
+        f"the light page {tint} has a relative luminance of {luminance:.3f}; it is meant to be "
+        "just below white."
     )
 
-    # Both dark blocks declare one too, or switching appearance leaves the light page's colour
-    # on a dark theme.
-    dark_blocks = re.findall(r"--theme-bg-canvas\s*:\s*#[0-9a-fA-F]{6}\s*;", tokens)
-    assert len(dark_blocks) == 3, (
-        f"expected a --theme-bg-canvas in all three theme blocks, found {len(dark_blocks)}. The light "
-        "theme, the `prefers-color-scheme` block and the `[data-theme=dark]` block each declare "
-        "the page colour, and a block missing one inherits the wrong theme's page."
+    # The dark theme declares its own page, or switching appearance leaves the light page's
+    # colour behind on a dark theme.
+    assert re.search(r"--theme-bg-canvas\s*:", dark), (
+        "the dark theme does not declare its own --theme-bg-canvas, so it inherits the light page"
     )
 
 
