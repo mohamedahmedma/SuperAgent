@@ -151,10 +151,12 @@ const onDelete = async (filename: string) => {
 
 <style scoped>
 .pair-item {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pair-item:last-child {
+  border-bottom: 0;
 }
 
 .pair-item-head {
@@ -169,8 +171,9 @@ const onDelete = async (filename: string) => {
   display: flex;
   overflow: hidden;
   align-items: center;
-  color: var(--text);
+  color: var(--ink);
   font-size: var(--font-body);
+  font-weight: 500;
   gap: 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -192,8 +195,8 @@ const onDelete = async (filename: string) => {
 }
 
 .pair-badge.is-single {
-  color: var(--muted-strong);
-  background: var(--surface-strong);
+  color: var(--warn);
+  background: var(--warn-soft);
 }
 
 .pair-item-slots {
@@ -210,11 +213,31 @@ const onDelete = async (filename: string) => {
 
 .pair-item-slot {
   display: grid;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  gap: 3px;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--paper-raised);
+  column-gap: 6px;
+  row-gap: 2px;
+}
+
+.pair-item-slot > .pair-item-lang,
+.pair-item-slot > .pair-item-file,
+.pair-item-slot > small {
+  grid-column: 1;
+}
+
+.pair-item-slot > .pair-item-inspect,
+.pair-item-slot > .pair-item-delete {
+  grid-row: 1 / span 3;
+  align-self: center;
+  margin-top: 0;
+}
+
+.pair-item-slot > .pair-item-add {
+  grid-column: 1;
 }
 
 /* Dashed, not greyed out: a missing side is an available action, not a disabled one. */
@@ -224,8 +247,9 @@ const onDelete = async (filename: string) => {
 }
 
 .pair-item-lang {
-  color: var(--muted);
-  font-size: var(--font-micro);
+  color: var(--pencil);
+  font-size: var(--font-caption);
+  font-weight: 500;
 }
 
 .pair-item-file {
@@ -250,11 +274,12 @@ const onDelete = async (filename: string) => {
   margin-top: 4px;
   padding: 0;
   border: 0;
-  color: var(--mint-strong);
+  color: var(--ink);
   background: none;
   cursor: pointer;
   font: inherit;
-  font-size: var(--font-micro);
+  font-size: var(--font-caption);
+  font-weight: 500;
 }
 
 .pair-item-add:hover {
@@ -267,20 +292,22 @@ const onDelete = async (filename: string) => {
 }
 
 .pair-item-inspect {
-  justify-self: start;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   margin-top: 4px;
-  border: 1px solid var(--border, #e6e9f0);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  color: var(--pencil);
   background: transparent;
-  color: inherit;
-  border-radius: 8px;
-  padding: 5px 10px;
   cursor: pointer;
-  opacity: 0.75;
 }
 
 .pair-item-inspect:hover {
-  opacity: 1;
-  background: var(--surface-muted, #f2f4f9);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+  background: var(--wash);
 }
 
 .pair-item-note {

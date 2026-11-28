@@ -121,3 +121,6 @@ _ui_language_backup_*/
 /RAG_BACKEND_REVIEW.md
 /BACKEND_REFACTOR.md
 /REFACTOR_FINDINGS.md
+
+# Impeccable design-hook cache (machine-local)
+**/.impeccable/hook.cache.json

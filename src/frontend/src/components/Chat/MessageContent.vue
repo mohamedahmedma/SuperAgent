@@ -4,6 +4,7 @@
       <div
         v-if="part.kind === 'prose'"
         class="message-content"
+        dir="auto"
         v-html="part.html"
       ></div>
       <AnswerBlockView v-else-if="part.kind === 'block'" :block="part.block" />

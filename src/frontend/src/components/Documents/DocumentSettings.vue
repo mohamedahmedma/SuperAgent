@@ -1,10 +1,11 @@
 <template>
-  <div class="settings-panel">
+  <!-- This admin screen is written in English only, so it keeps an English reading
+       direction even when the rest of the app is in Arabic. -->
+  <div class="settings-panel" dir="ltr" lang="en">
     <header class="settings-header">
       <div>
-        <span class="panel-eyebrow">Agent memory</span>
-        <h1>Knowledge Base</h1>
-        <p>Manage the documents, indexes, and data sources Agent can search.</p>
+        <h1>Knowledge base</h1>
+        <p>The documents Chalkmind answers from. Upload each entry in Arabic and English so parents are answered in their own language.</p>
       </div>
       <button
         type="button"
@@ -12,31 +13,31 @@
         :disabled="documentStore.documentsLoading"
         @click="onRefresh"
       >
-        <i class="fa-solid fa-rotate" :class="{ 'fa-spin': documentStore.documentsLoading }"></i>
-        Refresh data
+        <i class="fa-solid fa-rotate" :class="{ 'fa-spin': documentStore.documentsLoading }" aria-hidden="true"></i>
+        Refresh
       </button>
     </header>
 
-    <section class="settings-stats">
+    <section class="settings-stats" aria-label="Knowledge base summary">
       <article>
-        <span>Total entries</span>
+        <span>Entries</span>
         <strong>{{ documentStore.pairs.length }}</strong>
         <small>{{ pairedCount }} in both languages</small>
       </article>
       <article>
         <span>Searchable chunks</span>
         <strong>{{ totalChunks.toLocaleString() }}</strong>
-        <small>Milvus leaf chunks</small>
+        <small>Passages Chalkmind can quote</small>
       </article>
       <article>
-        <span>Index status</span>
-        <strong>{{ documentStore.documentsLoading ? 'Syncing' : 'Normal' }}</strong>
-        <small>{{ documentStore.isUploading ? 'Processing new document' : 'Service connected' }}</small>
+        <span>Index</span>
+        <strong :class="['stat-status', { busy: documentStore.documentsLoading || documentStore.isUploading }]">{{ documentStore.documentsLoading ? 'Syncing' : 'Ready' }}</strong>
+        <small>{{ documentStore.isUploading ? 'Processing a new document' : 'Connected' }}</small>
       </article>
       <article>
-        <span>Supported formats</span>
-        <strong>5</strong>
-        <small>PDF · Word · Excel · HTML</small>
+        <span>Formats</span>
+        <strong>4</strong>
+        <small>PDF, Word, Excel, HTML</small>
       </article>
     </section>
 
@@ -45,24 +46,24 @@
         <div class="documents-section-head">
           <div>
             <h2>All documents</h2>
-            <p>{{ filteredPairs.length }} entries · {{ pairedCount }} in both languages</p>
+            <p>{{ filteredPairs.length }} {{ filteredPairs.length === 1 ? 'entry' : 'entries' }}, {{ pairedCount }} in both languages</p>
           </div>
           <label class="document-search">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <input v-model="searchQuery" type="search" placeholder="Search document names…" />
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input v-model="searchQuery" type="search" placeholder="Search by title or file name" aria-label="Search documents" />
           </label>
         </div>
 
         <div v-if="documentStore.documentsLoading" class="loading-indicator">
           <span class="loading-orb"><i class="fa-solid fa-spinner fa-spin"></i></span>
           <strong>Syncing knowledge base</strong>
-          <p>Reading document and chunk stats from Milvus.</p>
+          <p>Reading documents and passage counts.</p>
         </div>
 
         <div v-else-if="filteredPairs.length === 0" class="empty-documents">
           <span class="empty-icon"><i class="fa-regular fa-folder-open"></i></span>
           <h3>{{ searchQuery ? 'No matching documents' : 'Your knowledge base is empty' }}</h3>
-          <p>{{ searchQuery ? 'Try a different keyword.' : 'Upload your first file on the right to get Agent started.' }}</p>
+          <p>{{ searchQuery ? 'Try another word from the title or file name.' : 'Upload a first entry with the form beside this list.' }}</p>
         </div>
 
         <div v-else class="documents-list">

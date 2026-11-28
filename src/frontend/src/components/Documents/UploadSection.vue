@@ -3,8 +3,8 @@
     <div class="upload-section-head">
       <span class="upload-title-icon"><i class="fa-solid fa-cloud-arrow-up"></i></span>
       <div>
-        <h2>Quick upload</h2>
-        <p>One entry, two languages. Upload both versions and each question is answered from the matching one.</p>
+        <h2>Add an entry</h2>
+        <p>One entry, two languages. Each question is answered from the version in the parent's language.</p>
       </div>
     </div>
 
@@ -144,8 +144,8 @@ const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.html,.htm';
 
 // The Arabic slot renders RTL so an Arabic filename reads the way it was written.
 const SLOTS = [
-  { lang: 'ar' as Lang, label: 'العربية · Arabic', dir: 'rtl', hint: 'اختر الملف العربي' },
-  { lang: 'en' as Lang, label: 'English', dir: 'ltr', hint: 'Choose the English file' },
+  { lang: 'ar' as Lang, label: 'العربية', dir: 'rtl', hint: 'اختر الملف العربي أو أفلته هنا' },
+  { lang: 'en' as Lang, label: 'English', dir: 'ltr', hint: 'Choose or drop the English file' },
 ];
 
 const documentStore = useDocumentStore();
@@ -239,18 +239,27 @@ const stepIcon = (status: UploadStep['status']) => {
 .pair-title-field span {
   display: block;
   margin-bottom: 6px;
-  color: var(--muted);
-  font-size: var(--font-caption);
+  color: var(--graphite);
+  font-size: var(--font-small);
+  font-weight: 500;
 }
 
 .pair-title-field input {
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  background: var(--surface-soft);
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-md);
+  color: var(--graphite);
+  background: var(--paper-raised);
   font: inherit;
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+
+.pair-title-field input:focus {
+  border-color: var(--ink);
+  outline: 0;
+  box-shadow: var(--focus-ring);
 }
 
 /* Two equal columns so neither language reads as the primary one. Collapses to
@@ -270,12 +279,12 @@ const stepIcon = (status: UploadStep['status']) => {
 
 .pair-slot {
   display: grid;
-  min-height: 128px;
+  min-height: 120px;
   padding: 16px;
-  border: 1px dashed rgba(168, 246, 209, 0.25);
-  border-radius: 15px;
-  color: var(--muted);
-  background: var(--surface-soft);
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: var(--r-lg);
+  color: var(--pencil);
+  background: var(--paper-sunk);
   cursor: pointer;
   place-items: center;
   align-content: center;
@@ -285,23 +294,31 @@ const stepIcon = (status: UploadStep['status']) => {
 }
 
 .pair-slot:hover {
-  border-color: var(--mint-strong);
-  background: var(--surface-hover);
+  border-color: var(--ink);
+  background: var(--wash);
 }
 
 .pair-slot.filled {
   border-style: solid;
-  border-color: var(--mint-strong);
+  border-color: var(--ink);
+  background: var(--paper-raised);
 }
 
 .pair-slot-lang {
-  color: var(--text-soft);
-  font-size: var(--font-caption);
-  letter-spacing: 0.04em;
+  color: var(--ink);
+  font-size: var(--font-small);
+  font-weight: 600;
 }
 
 .pair-slot-icon {
-  font-size: 18px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--wash-strong);
+  font-size: 14px;
 }
 
 /* Long filenames must not widen the grid column. */
@@ -325,8 +342,9 @@ const stepIcon = (status: UploadStep['status']) => {
 
 .pair-hint {
   margin: 10px 0 0;
-  color: var(--muted);
-  font-size: var(--font-micro);
+  color: var(--faint);
+  font-size: var(--font-caption);
+  line-height: 1.5;
 }
 
 .pair-filling-note {
@@ -335,8 +353,8 @@ const stepIcon = (status: UploadStep['status']) => {
   margin-top: 15px;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  color: var(--text-soft);
-  background: var(--surface-strong);
+  color: var(--graphite);
+  background: var(--highlight-swipe);
   font-size: var(--font-caption);
   gap: 8px;
 }

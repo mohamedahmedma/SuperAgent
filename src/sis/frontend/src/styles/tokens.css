@@ -1,143 +1,118 @@
 /*
- * Design tokens — the whole visual language of the console, and the only file in it
- * that another project is expected to copy.
+ * Chalkmind design tokens — the school console's whole visual language.
  *
- * Nothing here selects a component. It declares custom properties and stops, so this
- * file can be dropped into the Vue frontend under `frontend/src/assets/styles/` (or any
- * other project) and re-skin it without importing one line of SIS markup. That is the
- * point: a school running two of our apps side by side must not look like it is running
- * two apps.
+ * Taken from the Chalkmind logo: a stick of chalk on a dark board whose tip opens into a
+ * small network of ideas. The board (deep green-black) owns the shell, chalk white is the
+ * text, chalk yellow is the one accent and the "you are here" dot, and the logo's slate
+ * grey carries secondary lines. The names are the contract every other file reads; the
+ * values are Chalkmind's. The parent assistant (src/frontend) uses the same values.
  *
- * Two knobs are meant to be edited per project, and everything else follows them:
- *
- *   --accent-*        the one non-neutral hue. Swap the seven values, get a new brand.
- *   --motion-scale    a multiplier on every duration in the app. 0 stops all motion.
- *
- * -- The palette, and what changed ------------------------------------------------
- *
- * Four colours: a near-white page, Apple's system greys, black, and one blue — Apple's
- * systemBlue, spent in a handful of places and nowhere else.
- *
- * Three decisions here replaced earlier ones, all at the request of the person who owns the
- * design, and all recorded rather than silently swapped:
- *
- *   1. The grey ramp is Apple's, not a hand-rolled neutral one. It used to be a strictly
- *      neutral scale anchored on #8E8E8E, chosen so no grey could read as a colour beside
- *      white. Apple's greys carry a deliberate cool cast — systemGray is #8E8E93, five points
- *      of blue over red — and that cast is the thing being asked for, so the ramp now is
- *      Apple's palette rather than an approximation of it: twenty steps drawn from both the
- *      apple.com web greys and the iOS system greys, eighteen of them a published value and
- *      two marked interpolations.
- *
- *   2. The page is a light off-white and the panels on it are grey, which is the inverse of
- *      what this file used to say. It read as paper with lines ruled on it: an off-white
- *      canvas with pure white panels separated by borders. It now reads as Apple's grouped
- *      content — a page divided into big grey sections, each a rounded slab with a hairline
- *      and generous padding, so a screen is a handful of visibly separate blocks rather than
- *      one continuous sheet of rows.
- *
- *   3. The page colour is one variable and every surface is derived from it, so it is a
- *      setting rather than a constant. `--tint` is the page; the panel, the hover, the well
- *      and the two hairlines are that colour mixed a measured distance toward a grey. The
- *      settings dialog writes `--tint` onto `<html>` and the whole console follows, which is
- *      what makes a colour a user picked look like part of the design instead of a stripe of
- *      their colour laid over somebody else's.
- *
- * What did not change is how little the blue is used. It marks a link, the focus ring, the
- * current item in a set, and the one button on a form that commits something — and nothing
- * else. A screen that paints every button in the accent has spent its one loud colour on its
- * least interesting element, and by the fourth blue rectangle the reader has stopped seeing
- * any of them.
- * ==========================================================================
- * Aurexis SIS Design Tokens — Executive Luxury Neutral System
- * (Black, White, Charcoal, Grayscale & Neutral Slate)
- *
- * Centralized theme color variables are located right at the top of this file
- * so you can easily customize the entire appearance in seconds!
- * Inspired by Awwwards Animation & Modern Architectural Web Design
- *
- * --------------------------------------------------------------------------
- * ملحوظة مهمة للمستخدم:
- * جميع متغيرات الألوان المركزية موجودة في بداية هذا الملف مباشرة!
- * يمكنك تغيير أي لون هنا وسينعكس فوراً على كامل النظام والموقع.
- * --------------------------------------------------------------------------
- * ==========================================================================
+ * Dark is the default because the brand lives on the board. Light keeps the board for the
+ * shell and puts the work on clean paper.
  */
 
+@import '@fontsource-variable/readex-pro/wght.css';
+
 :root {
-  /* ========================================================================
-   * لوحة الألوان المعتمدة تماماً كما بالصورة المرفقة
-   * Palette matching the user screenshot exactly:
-   * Canvas: #1d1d1f | Cards: #2e2e31 | Buttons: #0a84ff | Text: #ffffff
-   * ======================================================================== */
-  --palette-canvas:     #1d1d1f; /* خلفية الصفحة الرمادية الداكنة الناعمة (مثل الصورة) */
-  --palette-surface:    #2e2e31; /* خلفية الكروت والألواح الرمادية الأفتح (مثل الصورة) */
-  --palette-hover:      #38383c; /* رمادي التحويم */
-  --palette-sunken:     #222225; /* رمادي الصناديق الغائرة والـ stat tiles */
-  --palette-blue:       #0a84ff; /* الأزرق الملكي التفاعلي للأزرار كما بالصورة */
-  --palette-blue-hover: #0070e0; /* لون الزر عند التحويم */
-  --palette-white:      #ffffff; /* الأبيض الناصع للعناوين والنصوص */
-  --palette-text-soft:  #aeaeb2; /* رمادي فضي ناعم للنصوص الثانوية */
-  --palette-text-faint: #8e8e93; /* رمادي خفيف للأيقونات والتسميات */
+  /* -- Brand: the board, the chalk, the idea ------------------------------------- */
+  --cm-board-950: #0c120f;
+  --cm-board-900: #151d19;   /* the board: shell, rail, tab bar */
+  --cm-board-800: #1b2520;
+  --cm-board-700: #232f29;
+  --cm-board-600: #2d3a33;
+  --cm-board-500: #7c8a83;   /* the logo's slate line */
+  --cm-paper-50:  #fafaf8;
+  --cm-paper-100: #f5f5f1;   /* light page */
+  --cm-paper-200: #e6e7e1;
+  --cm-paper-300: #d3d6cf;
+  --cm-surface: #ffffff;
+  --cm-chalk: #f2f0e9;
+  --cm-yellow: #f5c842;      /* the idea: accent, active dot, primary on dark */
+  --cm-yellow-hover: #f8d466;
+  --cm-yellow-ink: #7a5a00;
+  --cm-coral: #ff7a66;
+  --cm-mint: #7ed6a2;
+  --cm-on-board: #f2f0e9;
+  --cm-on-board-soft: #b8c0ba;
+  --cm-on-board-faint: #86918b;
+  --cm-stripe: var(--cm-yellow);
+  --cm-stripe-flat: var(--cm-yellow);
 
-  /* المتغيرات الأربعة لسهولة التعديل المركزي: */
-  --palette-color-1: var(--palette-canvas);     /* #1d1d1f */
-  --palette-color-2: var(--palette-surface);    /* #2e2e31 */
-  --palette-color-3: var(--palette-blue);       /* #0a84ff */
-  --palette-color-4: var(--palette-white);      /* #ffffff */
+  /* Subject line colours: one per subject, reused by timetable, marks and homework. */
+  --cm-subject-1: #2f5bd3;  /* maths */
+  --cm-subject-2: #0f7b6c;  /* arabic */
+  --cm-subject-3: #b4234a;  /* english / languages */
+  --cm-subject-4: #6a3fb5;  /* science */
+  --cm-subject-5: #b26a00;  /* social studies */
+  --cm-subject-6: #0e7490;  /* computer */
+  --cm-subject-7: #5b7a1f;  /* religion */
+  --cm-subject-8: #c2410c;  /* art & activities */
 
-  /* قنوات الألوان RGB */
-  --palette-color-1-rgb: 29, 29, 31;
-  --palette-color-2-rgb: 46, 46, 49;
-  --palette-color-3-rgb: 10, 132, 255;
+  --cm-shell-h: 3.5rem;
+  --cm-tabbar-h: 4rem;
+  --cm-safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* -- Legacy palette names, re-pointed --------------------------------------------- */
+  --palette-canvas: var(--cm-board-950);
+  --palette-surface: var(--cm-board-900);
+  --palette-hover: var(--cm-board-800);
+  --palette-sunken: var(--cm-board-950);
+  --palette-blue: var(--cm-board-600);
+  --palette-blue-hover: var(--cm-board-700);
+  --palette-white: #ffffff;
+  --palette-text-soft: var(--cm-on-board-soft);
+  --palette-text-faint: var(--cm-on-board-faint);
+  --palette-color-1: var(--cm-board-950);
+  --palette-color-2: var(--cm-board-900);
+  --palette-color-3: var(--cm-board-600);
+  --palette-color-4: #ffffff;
+  --palette-color-1-rgb: 11, 17, 48;
+  --palette-color-2-rgb: 22, 32, 74;
+  --palette-color-3-rgb: 52, 71, 154;
   --palette-color-4-rgb: 255, 255, 255;
 
-  /* ========================================================================
-   * 1. THEME VARIABLES (LIGHT MODE)
-   * ======================================================================== */
-  --theme-bg-canvas: #f5f5f7;        /* خلفية الصفحة الرمادية الفاتحة والناعمة */
-  --theme-bg-surface: #ffffff;       /* خلفية الكروت والألواح البيضاء */
-  --theme-bg-hover: #e8e8ed;         /* خلفية التحويم */
-  --theme-bg-sunken: #e2e2e7;        /* الصناديق الغائرة والمدخلات */
+  /* -- Theme (light) ------------------------------------------------------------------ */
+  --theme-bg-canvas: var(--cm-paper-100);
+  --theme-bg-surface: var(--cm-surface);
+  --theme-bg-hover: #eceee8;
+  --theme-bg-sunken: var(--cm-paper-50);
 
-  --theme-border: #d2d2d7;           /* الحواف الرقيقة الناعمة */
-  --theme-border-strong: #c7c7cc;    /* الحواف الأقوى */
+  --theme-border: #e1e3dc;
+  --theme-border-strong: #cdd1c8;
 
-  --theme-primary: #007aff;          /* الزر الأساسي التفاعلي الأزرق في الوضع الفاتح */
-  --theme-primary-rgb: 0, 122, 255;
-  --theme-primary-hover: #0062cc;
+  --theme-primary: var(--cm-board-900);
+  --theme-primary-rgb: 21, 29, 25;
+  --theme-primary-hover: var(--cm-board-950);
   --theme-primary-ink: #ffffff;
-  --theme-primary-wash: rgba(0, 122, 255, 0.08);
+  --theme-primary-wash: rgba(245, 200, 66, 0.16);
 
-  --theme-text-primary: #1d1d1f;     /* نصوص العناوين الرئيسية */
-  --theme-text-secondary: #6e6e73;   /* نصوص القراءة المريحة */
-  --theme-text-muted: #86868b;       /* نصوص التسميات الخفيفة */
-  --theme-text-faint: #a1a1a6;       /* الأيقونات ونصوص الإرشاد */
+  --theme-text-primary: #151d19;
+  --theme-text-secondary: #4b5751;
+  --theme-text-muted: #5f6b65;
+  --theme-text-faint: #8d968f;
   --theme-text-inverse: #ffffff;
 
-  --theme-status-ok: #15803d;
-  --theme-status-ok-bg: #f0fdf4;
-  --theme-status-ok-border: #bbf7d0;
+  --theme-status-ok: #17734a;
+  --theme-status-ok-bg: #e9f6ef;
+  --theme-status-ok-border: #b4e0c7;
+  --theme-status-warn: #965400;
+  --theme-status-warn-bg: #fdf4e3;
+  --theme-status-warn-border: #f1d29a;
+  --theme-status-bad: #a61e44;
+  --theme-status-bad-bg: #fcebef;
+  --theme-status-bad-border: #f2b9c8;
+  --theme-status-info: #2f6f8f;
+  --theme-status-info-bg: #e8f2f6;
+  --theme-status-info-border: #bcd8e4;
 
-  --theme-status-warn: #b45309;
-  --theme-status-warn-bg: #fffbeb;
-  --theme-status-warn-border: #fde68a;
-
-  --theme-status-bad: #be123c;
-  --theme-status-bad-bg: #fff1f2;
-  --theme-status-bad-border: #fecdd3;
-
-  --theme-status-info: #007aff;
-  --theme-status-info-bg: #eff6ff;
-  --theme-status-info-border: #bfdbfe;
-
-  --accent-50:  #eff6ff;
-  --accent-100: #dbeafe;
-  --accent-200: #bfdbfe;
-  --accent-400: #60a5fa;
-  --accent-600: #007aff;
-  --accent-700: #0062cc;
-  --accent-900: #1e3a8a;
+  --accent-50: #fef8e6;
+  --accent-100: #fdf0c7;
+  --accent-200: #fae29a;
+  --accent-400: #f5c842;
+  --accent-600: var(--cm-board-900);
+  --accent-700: var(--cm-board-700);
+  --accent-900: var(--cm-board-900);
+  --accent: var(--cm-board-900);
 
   --action: var(--theme-primary);
   --action-hover: var(--theme-primary-hover);
@@ -146,18 +121,16 @@
   --ok-ink: var(--theme-status-ok);
   --ok-wash: var(--theme-status-ok-bg);
   --ok-line: var(--theme-status-ok-border);
-
   --warn-ink: var(--theme-status-warn);
   --warn-wash: var(--theme-status-warn-bg);
   --warn-line: var(--theme-status-warn-border);
-
   --bad-ink: var(--theme-status-bad);
   --bad-wash: var(--theme-status-bad-bg);
   --bad-line: var(--theme-status-bad-border);
-
   --info-ink: var(--theme-status-info);
   --info-wash: var(--theme-status-info-bg);
   --info-line: var(--theme-status-info-border);
+  --danger: var(--theme-status-bad);
 
   --tint: var(--theme-bg-canvas);
   --tint-blend: var(--theme-border-strong);
@@ -172,97 +145,92 @@
   --surface: var(--theme-bg-surface);
   --surface-hover: var(--theme-bg-hover);
   --surface-sunken: var(--theme-bg-sunken);
-  --surface-inverse: #1d1d1f;
+  --surface-subtle: var(--cm-paper-50);
+  --surface-inverse: var(--cm-board-900);
 
   --ink: var(--theme-text-primary);
   --ink-soft: var(--theme-text-secondary);
   --ink-faint: var(--theme-text-muted);
+  --ink-muted: var(--theme-text-muted);
+  --muted: var(--theme-text-muted);
   --ink-inverse: var(--theme-text-inverse);
-  --ink-accent: var(--theme-primary);
+  --ink-accent: var(--cm-board-900);
 
   --line: var(--theme-border);
   --line-strong: var(--theme-border-strong);
-  --focus-ring: rgba(0, 122, 255, 0.35);
+  --focus-ring: rgba(245, 200, 66, 0.6);
 
-  /* ========================================================================
-   * 2. AWWWARDS KINETIC MOTION & EASING CURVES — منحنيات الحركة الفائقة
-   * ======================================================================== */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out-circ: cubic-bezier(0.85, 0, 0.15, 1);
-  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-awwwards: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* ========================================================================
-   * 3. AWWWARDS AMBIENT LIGHTING & SPECULAR TOKENS — إضاءة محيطية وانعكاسات
-   * ======================================================================== */
-  --theme-ambient-glow: radial-gradient(circle at 50% 0%, rgba(10, 132, 255, 0.03) 0%, transparent 65%);
-  --theme-specular-border: 1px solid rgba(0, 0, 0, 0.08);
-  --theme-specular-glow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --theme-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 6px 18px -3px rgba(0, 0, 0, 0.04);
-  --theme-card-shadow-hover: 0 6px 20px -4px rgba(0, 0, 0, 0.09), 0 2px 6px -1px rgba(0, 0, 0, 0.03);
+  --theme-ambient-glow: none;
+  --theme-specular-border: 1px solid var(--theme-border);
+  --theme-specular-glow: none;
+  --theme-card-shadow: 0 1px 2px rgba(12, 18, 15, 0.05), 0 4px 14px -6px rgba(12, 18, 15, 0.10);
+  --theme-card-shadow-hover: 0 2px 4px rgba(12, 18, 15, 0.06), 0 10px 24px -10px rgba(12, 18, 15, 0.18);
 
-  /* ========================================================================
-   * 4. SYSTEM GREYS SCALE & MAPPINGS
-   * ======================================================================== */
   --grey-0: #ffffff;
-  --grey-25: #fbfbfd;
-  --grey-50: #f5f5f7;
-  --grey-75: #f2f2f7;
-  --grey-100: #e8e8ed;
-  --grey-150: #e5e5ea;
-  --grey-200: #d2d2d7;
-  --grey-250: #c7c7cc;
-  --grey-300: #aeaeb2;
-  --grey-400: #a1a1a6;
-  --grey-500: #8e8e93;
-  --grey-550: #86868b;
-  --grey-600: #848484;
-  --grey-650: #6e6e73;
-  --grey-700: #636366;
-  --grey-800: #48484a;
-  --grey-850: #3a3a3c;
-  --grey-900: #2c2c2e;
-  --grey-950: #1d1d1f;
-  --black: #000000;
+  --grey-25: #fafaf8;
+  --grey-50: #f5f5f2;
+  --grey-75: #f0f1ec;
+  --grey-100: #e8eae4;
+  --grey-150: #e0e2dc;
+  --grey-200: #d3d6cf;
+  --grey-250: #c5c9c1;
+  --grey-300: #aab0a8;
+  --grey-400: #959c94;
+  --grey-500: #7f8780;
+  --grey-550: #707871;
+  --grey-600: #646c66;
+  --grey-650: #57605a;
+  --grey-700: #4b5751;
+  --grey-800: #36403b;
+  --grey-850: #29322d;
+  --grey-900: #1d2621;
+  --grey-950: #151d19;
+  --black: #0a0f0c;
 
-  --veil: rgba(0, 0, 0, 0.35);
-  --veil-blur: 14px;
+  --veil: rgba(12, 18, 15, 0.5);
+  --veil-blur: 6px;
 
-  /* Typography Stacks */
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
-  --font-name: -apple-system, "Segoe UI", system-ui, "Geeza Pro", "Noto Naskh Arabic", "Noto Sans Arabic", "Al Bayan", "Traditional Arabic", "Times New Roman", Tahoma, serif;
-  --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Courier New", monospace;
+  --font-ui: 'Readex Pro Variable', 'Readex Pro', system-ui, -apple-system, 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif;
+  --font-name: var(--font-ui);
+  --font-code: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
 
-  --text-xs: 0.6875rem;
+  --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
-  --text-base: 0.875rem;
-  --text-md: 0.9375rem;
+  --text-base: 0.9375rem;
+  --text-md: 1rem;
   --text-lg: 1.0625rem;
   --text-xl: clamp(1.125rem, 1rem + 0.5vw, 1.25rem);
-  --text-2xl: clamp(1.25rem, 1.1rem + 0.75vw, 1.5rem);
-  --text-3xl: clamp(1.5rem, 1.25rem + 1vw, 1.875rem);
+  --text-2xl: clamp(1.3rem, 1.15rem + 0.75vw, 1.6rem);
+  --text-3xl: clamp(1.55rem, 1.3rem + 1vw, 2rem);
 
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --weight-bold: 700;
+  --weight-bold: 650;
 
   --leading-none: 1;
-  --leading-tight: 1.25;
-  --leading-snug: 1.375;
-  --leading-normal: 1.5;
+  --leading-tight: 1.3;
+  --leading-snug: 1.45;
+  --leading-normal: 1.6;
 
-  --tracking-tight: -0.015em;
+  --tracking-tight: -0.01em;
   --tracking-normal: 0;
   --tracking-wide: 0.02em;
 
-  --radius-xs: 3px;
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-pill: 9999px;
+  --radius-inset: 10px;
+  --radius-flush: 0;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -275,32 +243,30 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
-  --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.06), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-  --shadow-md: 0 10px 15px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
-  --shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.07), 0 10px 10px -5px rgba(0, 0, 0, 0.02);
-  --shadow-xl: 0 25px 50px -12px rgba(0, 0, 0, 0.12);
-  --shadow-glow: 0 0 20px rgba(0, 122, 255, 0.15);
+  --shadow-xs: 0 1px 2px rgba(12, 18, 15, 0.05);
+  --shadow-sm: 0 1px 2px rgba(12, 18, 15, 0.05), 0 2px 6px -2px rgba(12, 18, 15, 0.08);
+  --shadow: 0 2px 4px rgba(12, 18, 15, 0.05), 0 6px 16px -6px rgba(12, 18, 15, 0.12);
+  --shadow-md: 0 4px 8px -2px rgba(12, 18, 15, 0.08), 0 12px 24px -10px rgba(12, 18, 15, 0.16);
+  --shadow-lg: 0 8px 16px -6px rgba(12, 18, 15, 0.12), 0 22px 40px -16px rgba(12, 18, 15, 0.22);
+  --shadow-xl: 0 18px 48px -14px rgba(12, 18, 15, 0.34);
+  --shadow-glow: 0 6px 18px -8px rgba(12, 18, 15, 0.35);
 
   --duration-fast: 150ms;
-  --duration-normal: 250ms;
-  --duration-slow: 350ms;
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --duration-normal: 240ms;
+  --duration-slow: 360ms;
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
 
-  /* Control Dimensions, Paddings & Pill Geometry */
-  --control-h: clamp(2.25rem, 2rem + 0.8vw, 2.5rem);
-  --control-pad-x: clamp(1rem, 0.85rem + 0.5vw, 1.25rem);
-  --control-pad-y: clamp(0.35rem, 0.3rem + 0.2vw, 0.45rem);
-  --control-font: clamp(0.8125rem, 0.78rem + 0.15vw, 0.875rem);
-  --control-gap: clamp(0.5rem, 0.45rem + 0.2vw, 0.65rem);
+  --control-h: 2.75rem;
+  --control-pad-x: 1rem;
+  --control-pad-y: 0.5rem;
+  --control-font: 0.9375rem;
+  --control-gap: 0.6rem;
 
-  --gutter: clamp(0.75rem, 0.35rem + 1.6vw, 1.5rem);
+  --gutter: clamp(1rem, 0.6rem + 1.6vw, 1.75rem);
 
   --motion-scale: 1;
-
   --dur-instant: calc(80ms * var(--motion-scale));
   --dur-fast: calc(140ms * var(--motion-scale));
   --dur-base: calc(220ms * var(--motion-scale));
@@ -313,111 +279,82 @@
   --t-transform: transform var(--dur-base) var(--ease-out);
   --t-fade: opacity var(--dur-base) var(--ease-out);
   --stagger: calc(24ms * var(--motion-scale));
+
+  --glass-bg: rgba(255, 255, 255, 0.96);
+  --glass-border: var(--theme-border);
+  --glass-blur: none;
 }
 
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-bs-theme="light"]) {
-    --theme-bg-canvas: #1d1d1f;        /* رمادي داكن ناعم وفاتح لخلفية الصفحة تماماً كما بالصورة */
-    --theme-bg-surface: #2e2e31;       /* رمادي أفتح للكروت والألواح كما بالصورة */
-    --theme-bg-hover: #38383c;         /* رمادي التحويم */
-    --theme-bg-sunken: #222225;        /* رمادي الصناديق الغائرة والـ stat tiles */
-
-    --surface-raised: #353539;
-    --canvas: var(--theme-bg-canvas);
-    --field: var(--theme-bg-surface);
-    --surface: var(--theme-bg-surface);
-    --surface-hover: var(--theme-bg-hover);
-    --surface-sunken: var(--theme-bg-sunken);
-    --surface-inverse: #ffffff;
-
-    --theme-border: rgba(255, 255, 255, 0.12);
-    --theme-border-strong: rgba(255, 255, 255, 0.22);
-    --line: var(--theme-border);
-    --line-strong: var(--theme-border-strong);
-
-    --theme-primary: #0a84ff;          /* الأزرق الملكي النقي للأزرار التفاعلية مثل الصورة */
-    --theme-primary-rgb: 10, 132, 255;
-    --theme-primary-hover: #0070e0;
-    --theme-primary-ink: #ffffff;
-    --theme-primary-wash: rgba(10, 132, 255, 0.15);
-
-    --action: var(--theme-primary);
-    --action-hover: var(--theme-primary-hover);
-    --action-ink: var(--theme-primary-ink);
-
-    --theme-text-primary: #ffffff;     /* أبيض ناصع للعناوين والنصوص مثل الصورة */
-    --theme-text-secondary: #aeaeb2;   /* رمادي فضي متزن للنصوص الثانوية */
-    --theme-text-muted: #8e8e93;
-    --theme-text-faint: #636366;
-    --theme-text-inverse: #1d1d1f;
-
-    --ink: var(--theme-text-primary);
-    --ink-soft: var(--theme-text-secondary);
-    --ink-faint: var(--theme-text-muted);
-    --ink-inverse: var(--theme-text-inverse);
-    --ink-accent: var(--theme-primary);
-    --focus-ring: rgba(10, 132, 255, 0.45);
-
-    --theme-status-info: #0a84ff;
-    --theme-status-info-bg: rgba(10, 132, 255, 0.15);
-    --theme-status-info-border: rgba(10, 132, 255, 0.35);
-
-    --veil: rgba(0, 0, 0, 0.6);
-    --glass-bg: rgba(46, 46, 49, 0.88);
-    --glass-border: rgba(255, 255, 255, 0.15);
-    --glass-blur: blur(16px);
-  }
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-scale: 0; }
 }
 
+/* -- Night blazer ---------------------------------------------------------------------- */
 :root[data-bs-theme="dark"] {
-    --theme-bg-canvas: #1d1d1f;        /* رمادي داكن ناعم وفاتح لخلفية الصفحة تماماً كما بالصورة */
-    --theme-bg-surface: #2e2e31;       /* رمادي أفتح للكروت والألواح كما بالصورة */
-    --theme-bg-hover: #38383c;         /* رمادي التحويم */
-    --theme-bg-sunken: #222225;        /* رمادي الصناديق الغائرة والـ stat tiles */
+  --cm-paper-50: #1b2520;
+  --cm-paper-100: #111814;
+  --cm-surface: #18211c;
 
-    --surface-raised: #353539;
-    --canvas: var(--theme-bg-canvas);
-    --field: var(--theme-bg-surface);
-    --surface: var(--theme-bg-surface);
-    --surface-hover: var(--theme-bg-hover);
-    --surface-sunken: var(--theme-bg-sunken);
-    --surface-inverse: #ffffff;
+  --theme-bg-canvas: #111814;
+  --theme-bg-surface: #18211c;
+  --theme-bg-hover: #212c26;
+  --theme-bg-sunken: #141b17;
+  --surface-raised: #1e2823;
+  --canvas: var(--theme-bg-canvas);
+  --field: #141b17;
+  --surface: var(--theme-bg-surface);
+  --surface-hover: var(--theme-bg-hover);
+  --surface-sunken: var(--theme-bg-sunken);
+  --surface-subtle: #1b2520;
+  --surface-inverse: var(--cm-chalk);
 
-    --theme-border: rgba(255, 255, 255, 0.12);
-    --theme-border-strong: rgba(255, 255, 255, 0.22);
-    --line: var(--theme-border);
-    --line-strong: var(--theme-border-strong);
+  --theme-border: rgba(242, 240, 233, 0.09);
+  --theme-border-strong: rgba(242, 240, 233, 0.17);
+  --line: var(--theme-border);
+  --line-strong: var(--theme-border-strong);
 
-    --theme-primary: #0a84ff;          /* الأزرق الملكي النقي للأزرار التفاعلية مثل الصورة */
-    --theme-primary-rgb: 10, 132, 255;
-    --theme-primary-hover: #0070e0;
-    --theme-primary-ink: #ffffff;
-    --theme-primary-wash: rgba(10, 132, 255, 0.15);
+  --theme-primary: var(--cm-yellow);
+  --theme-primary-rgb: 245, 200, 66;
+  --theme-primary-hover: var(--cm-yellow-hover);
+  --theme-primary-ink: #151d19;
+  --theme-primary-wash: rgba(245, 200, 66, 0.12);
+  --action: var(--theme-primary);
+  --action-hover: var(--theme-primary-hover);
+  --action-ink: var(--theme-primary-ink);
 
-    --action: var(--theme-primary);
-    --action-hover: var(--theme-primary-hover);
-    --action-ink: var(--theme-primary-ink);
+  --theme-text-primary: #f2f0e9;
+  --theme-text-secondary: #bcc3bd;
+  --theme-text-muted: #959f99;
+  --theme-text-faint: #6f7a74;
+  --theme-text-inverse: #151d19;
+  --ink: var(--theme-text-primary);
+  --ink-soft: var(--theme-text-secondary);
+  --ink-faint: var(--theme-text-muted);
+  --ink-muted: var(--theme-text-muted);
+  --muted: var(--theme-text-muted);
+  --ink-inverse: var(--theme-text-inverse);
+  --ink-accent: var(--cm-yellow);
 
-    --theme-text-primary: #ffffff;     /* أبيض ناصع للعناوين والنصوص مثل الصورة */
-    --theme-text-secondary: #aeaeb2;   /* رمادي فضي متزن للنصوص الثانوية */
-    --theme-text-muted: #8e8e93;
-    --theme-text-faint: #636366;
-    --theme-text-inverse: #1d1d1f;
+  --theme-status-ok: #7ed6a2;
+  --theme-status-ok-bg: rgba(126, 214, 162, 0.12);
+  --theme-status-ok-border: rgba(126, 214, 162, 0.3);
+  --theme-status-warn: #f5c842;
+  --theme-status-warn-bg: rgba(245, 200, 66, 0.12);
+  --theme-status-warn-border: rgba(245, 200, 66, 0.3);
+  --theme-status-bad: #ff8a78;
+  --theme-status-bad-bg: rgba(255, 122, 102, 0.12);
+  --theme-status-bad-border: rgba(255, 122, 102, 0.3);
+  --theme-status-info: #8cc8e0;
+  --theme-status-info-bg: rgba(140, 200, 224, 0.12);
+  --theme-status-info-border: rgba(140, 200, 224, 0.28);
 
-    --ink: var(--theme-text-primary);
-    --ink-soft: var(--theme-text-secondary);
-    --ink-faint: var(--theme-text-muted);
-    --ink-inverse: var(--theme-text-inverse);
-    --ink-accent: var(--theme-primary);
-    --focus-ring: rgba(10, 132, 255, 0.45);
+  --accent: var(--cm-yellow);
+  --accent-600: var(--cm-yellow);
+  --focus-ring: rgba(245, 200, 66, 0.55);
+  --veil: rgba(5, 8, 6, 0.66);
+  --glass-bg: rgba(24, 33, 28, 0.97);
+  --glass-border: var(--theme-border);
 
-    --theme-status-info: #0a84ff;
-    --theme-status-info-bg: rgba(10, 132, 255, 0.15);
-    --theme-status-info-border: rgba(10, 132, 255, 0.35);
-
-    --veil: rgba(0, 0, 0, 0.6);
-    --glass-bg: rgba(46, 46, 49, 0.88);
-    --glass-border: rgba(255, 255, 255, 0.15);
-    --glass-blur: blur(16px);
+  --theme-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 22px -12px rgba(0, 0, 0, 0.55);
+  --theme-card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 30px -12px rgba(0, 0, 0, 0.6);
 }

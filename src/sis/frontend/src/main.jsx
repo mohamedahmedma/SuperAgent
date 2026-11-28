@@ -22,13 +22,9 @@ import './styles/tokens.css';
 import './styles/theme.css';
 import './styles/base.css';
 import './styles/sis.css';
-import './styles/aurexis-sis-precision-fix-v5.css';
-import './styles/aurexis-sis-guardian-access-footer-v4.css';
-import './styles/aurexis-sis-student-detail-footer-v3.css';
-import './styles/aurexis-sis-header-nav-footer-v2.css';
-import './styles/aurexis-sis-header-nav-student-setup-v1.css';
 import './styles/chat.css';
 import './styles/modern-ui.css';
+import './styles/chalkmind.css';
 
 import { Router } from './router.js';
 import { App } from './App.jsx';
@@ -87,7 +83,7 @@ const ROUTES = [
 /* The document title follows the route: browser history and a taskbar full of tabs are both
    unreadable when nine screens share one title. */
 Router.subscribe((current) => {
-  if (current) document.title = `${current.route.title} — SIS Registrar`;
+  if (current) document.title = `${current.route.title} · Chalkmind`;
 });
 
 Router.start(ROUTES);

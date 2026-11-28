@@ -1,0 +1,490 @@
+/*
+ * Sign-in — the blazer and the collar.
+ *
+ * Phone (the default): one navy band carries the top bar and the headline, the woven
+ * tie stripe closes it, and the white sign-in card rises over its lower edge so the
+ * first thing a thumb reaches is the WhatsApp button. Facts follow, then the signature.
+ * From 900px the band becomes a tall navy panel at the inline start and the card sits
+ * beside it on the shirt-blue page.
+ */
+
+.ax-auth-root {
+  --band: var(--cm-blazer-900);
+  --on-band: var(--cm-on-blazer);
+  --on-band-soft: var(--cm-on-blazer-soft);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--desk);
+}
+
+html[data-theme='dark'] .ax-auth-root {
+  --band: #0c120f;
+}
+
+/* ---------- Top bar ---------- */
+
+.ax-auth-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  color: var(--on-band);
+  background: var(--band);
+}
+
+.ax-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ax-brand-copy {
+  display: grid;
+  line-height: 1.15;
+}
+
+.ax-brand-copy strong {
+  color: var(--on-band);
+  font-size: var(--fs-17);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ax-brand-copy small {
+  color: var(--on-band-soft);
+  font-size: var(--fs-12);
+}
+
+.ax-auth-controls {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.ax-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  color: var(--on-band);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  transition: background-color var(--dur-1) ease;
+}
+
+.ax-control:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.ax-control.ax-theme {
+  width: 44px;
+  padding: 0;
+}
+
+.ax-control:focus-visible {
+  outline-color: var(--cm-gold);
+}
+
+/* ---------- Body ---------- */
+
+.ax-auth-shell {
+  display: grid;
+  flex: 1 0 auto;
+  align-content: start;
+}
+
+.ax-hero {
+  position: relative;
+  padding: 18px 20px 76px;
+  color: var(--on-band);
+  background: var(--band);
+}
+
+/* The woven tie stripe closes the blazer band. */
+.ax-hero::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 6px;
+  background: var(--cm-stripe);
+}
+
+.ax-hero-copy {
+  display: grid;
+  gap: 12px;
+  max-width: 34rem;
+}
+
+/* The crest leads the laptop panel; on a phone the top bar already carries it. */
+.ax-hero-crest {
+  display: none;
+}
+
+.ax-hero h1 {
+  display: grid;
+  color: var(--on-band);
+  font-size: clamp(28px, 7.6vw, 34px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.ax-muted-words {
+  color: var(--cm-gold);
+}
+
+.ax-hero-lead {
+  max-width: 46ch;
+  color: var(--on-band-soft);
+  font-size: var(--fs-15);
+  line-height: 1.65;
+}
+
+.ax-login-column {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  margin-top: -52px;
+  padding: 0 14px 20px;
+  position: relative;
+  z-index: 2;
+}
+
+.ax-login-panel {
+  display: grid;
+  gap: 16px;
+  padding: 22px 18px 20px;
+  border-radius: var(--r-xl);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule), 0 2px 4px rgba(12, 18, 15, 0.06), 0 22px 44px -22px rgba(12, 18, 15, 0.4);
+}
+
+.ax-login-panel::after {
+  display: none;
+}
+
+.ax-login-panel h2 {
+  color: var(--graphite);
+  font-size: var(--fs-20);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* Segmented control; the selected segment carries the stripe beneath its label. */
+.ax-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--paper-sunk);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.ax-tabs button {
+  position: relative;
+  height: 44px;
+  border-radius: 11px;
+  color: var(--pencil);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-1) ease, box-shadow var(--dur-2) var(--ease-out);
+}
+
+.ax-tabs button:hover:not(.active) {
+  color: var(--graphite);
+}
+
+.ax-tabs button.active {
+  color: var(--graphite);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule-strong), 0 2px 6px -2px rgba(12, 18, 15, 0.2);
+  font-weight: 600;
+}
+
+.ax-tabs button.active::after {
+  content: '';
+  position: absolute;
+  inset-inline: 38%;
+  bottom: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--cm-stripe);
+}
+
+.ax-parent-wrap {
+  display: grid;
+}
+
+.ax-description {
+  color: var(--pencil);
+  font-size: var(--fs-14);
+  line-height: 1.6;
+}
+
+.ax-form {
+  display: grid;
+  gap: 14px;
+}
+
+.ax-form label > span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--graphite);
+  font-size: var(--fs-13);
+  font-weight: 500;
+}
+
+.ax-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding-inline: 14px 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-md);
+  background: var(--paper-raised);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+
+.ax-field:focus-within {
+  border-color: var(--ink);
+  box-shadow: var(--focus-ring);
+}
+
+.ax-field > i {
+  color: var(--faint);
+  font-size: 14px;
+}
+
+.ax-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 16px;
+}
+
+.ax-password-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  color: var(--faint);
+}
+
+.ax-password-toggle:hover {
+  color: var(--graphite);
+  background: var(--wash);
+}
+
+.ax-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  border-radius: var(--r-md);
+  color: var(--btn-fg);
+  background: var(--btn-bg);
+  box-shadow: var(--btn-shadow);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  transition: box-shadow var(--dur-2) var(--ease-out), transform var(--dur-1) ease;
+}
+
+.ax-submit:hover:not(:disabled) {
+  box-shadow: var(--btn-shadow-hover);
+}
+
+.ax-submit:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.ax-submit:disabled {
+  opacity: 0.6;
+}
+
+/* ---------- Facts ---------- */
+
+.ax-facts {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--r-lg);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+
+.ax-facts li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+}
+
+.ax-facts li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.ax-fact-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--rule-accent);
+  font-size: 15px;
+}
+
+.ax-facts li:nth-child(3) .ax-fact-icon { color: #ffffff; background: var(--whatsapp); box-shadow: none; }
+
+.ax-facts li span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.ax-facts strong {
+  color: var(--graphite);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.ax-facts small {
+  color: var(--pencil);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+}
+
+/* ---------- Signature ---------- */
+
+.ax-auth-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+  color: var(--faint);
+  font-size: var(--fs-12);
+}
+
+.ax-auth-footer a {
+  color: var(--graphite);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ax-auth-footer a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* ---------- Tablet portrait: the card gets a comfortable width ---------- */
+
+@media (min-width: 600px) {
+  .ax-hero {
+    padding: 36px 40px 96px;
+  }
+
+  .ax-hero h1 {
+    font-size: 40px;
+  }
+
+  .ax-login-column {
+    width: min(480px, calc(100% - 48px));
+    margin-inline: auto;
+    padding-inline: 0;
+  }
+}
+
+/* ---------- Laptop: a navy panel beside the card ---------- */
+
+@media (min-width: 900px) {
+  .ax-auth-top {
+    padding-inline: 28px;
+  }
+
+  .ax-auth-shell {
+    grid-template-columns: minmax(0, 1.15fr) minmax(400px, 0.85fr);
+    align-content: stretch;
+    align-items: center;
+    gap: 48px;
+    width: min(1240px, 100%);
+    margin-inline: auto;
+    padding: 28px 28px 8px;
+  }
+
+  .ax-hero-crest {
+    display: block;
+  }
+
+  .ax-hero-crest .aurexis-logo-object {
+    width: 84px;
+    height: 84px;
+  }
+
+  .ax-hero {
+    display: grid;
+    align-content: space-between;
+    gap: 40px;
+    align-self: stretch;
+    min-height: min(560px, calc(100dvh - 160px));
+    padding: 56px 52px 64px;
+    border-radius: 28px;
+    overflow: hidden;
+  }
+
+  .ax-hero h1 {
+    font-size: clamp(40px, 2rem + 1.8vw, 56px);
+    line-height: 1.12;
+  }
+
+  .ax-hero-lead {
+    font-size: var(--fs-17);
+  }
+
+  .ax-hero::after {
+    height: 10px;
+  }
+
+  .ax-login-column {
+    width: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ax-login-panel {
+    padding: 30px 28px 26px;
+  }
+}
+
+@media (max-height: 760px) and (min-width: 900px) {
+  .ax-hero {
+    min-height: 0;
+    padding-block: 40px 48px;
+  }
+}

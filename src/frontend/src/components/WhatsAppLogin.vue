@@ -234,19 +234,55 @@ onBeforeUnmount(() => {
 .wa-login {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 14px;
   text-align: start;
 }
 
 .wa-lead {
   margin: 0;
-  line-height: 1.7;
+  color: var(--pencil);
+  font-size: var(--fs-14);
+  line-height: 1.65;
 }
 
+/* A real sequence the parent follows, so it is numbered. */
 .wa-steps {
+  display: grid;
+  gap: 10px;
   margin: 0;
-  padding-inline-start: 1.2rem;
-  line-height: 1.9;
+  padding: 0;
+  list-style: none;
+  counter-reset: wa-step;
+  color: var(--graphite);
+  font-size: var(--fs-14);
+  line-height: 1.55;
+}
+
+.wa-steps li {
+  position: relative;
+  padding-inline-start: 36px;
+  counter-increment: wa-step;
+}
+
+.wa-steps li::before {
+  content: counter(wa-step);
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  color: var(--ink);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.wa-steps strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .wa-primary,
@@ -254,175 +290,154 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
+  gap: 10px;
   width: 100%;
-  padding: 0.8rem 1rem;
-  border-radius: 0.7rem;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
   font: inherit;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  font-weight: 500;
   cursor: pointer;
   text-decoration: none;
-  border: 1px solid transparent;
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, transform var(--dur-1) ease;
 }
 
 .wa-primary {
-  background: #25d366;
-  color: #06251a;
+  color: #fff;
+  background: var(--whatsapp);
+}
+
+.wa-primary i {
+  font-size: 18px;
+}
+
+.wa-primary:hover:not([disabled]) {
+  background: var(--whatsapp-hover);
+}
+
+.wa-primary:active:not([disabled]) {
+  transform: scale(0.99);
 }
 
 .wa-primary[disabled] {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .wa-secondary {
+  min-height: 42px;
+  border-color: var(--rule-strong);
+  color: var(--pencil);
   background: transparent;
-  border-color: currentColor;
-  opacity: 0.7;
+  font-size: var(--fs-14);
+}
+
+.wa-secondary:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+  background: var(--wash);
 }
 
 .wa-waiting {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   margin: 0;
-  opacity: 0.75;
+  color: var(--pencil);
+  font-size: var(--fs-13);
 }
 
 .wa-fallback {
-  font-size: 0.9em;
-  opacity: 0.85;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--paper-sunk);
+  font-size: var(--fs-13);
 }
 
 .wa-fallback summary {
-  cursor: pointer;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.wa-fallback p {
+  margin: 8px 0 0;
+  color: var(--pencil);
 }
 
 .wa-copyable {
-  direction: ltr;
-  text-align: left;
+  padding: 8px 10px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-sm);
+  color: var(--graphite) !important;
+  background: var(--paper-raised);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
   user-select: all;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  background: rgba(127, 127, 127, 0.12);
-  padding: 0.5rem 0.65rem;
-  border-radius: 0.5rem;
-  margin: 0.35rem 0;
-  word-break: break-all;
+  unicode-bidi: plaintext;
 }
 
 .wa-code-form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 12px;
 }
 
-.wa-code-form input {
+.form-field {
+  display: grid;
+  gap: 6px;
+}
+
+.form-field > span:first-child {
+  color: var(--graphite);
+  font-size: var(--fs-13);
+  font-weight: 500;
+}
+
+.field-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-md);
+  color: var(--faint);
+  background: var(--paper-raised);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+
+.field-input:focus-within {
+  border-color: var(--ink);
+  box-shadow: var(--focus-ring);
+}
+
+.wa-otp-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: none;
+  font-size: 22px;
+  font-weight: 600;
   letter-spacing: 0.5em;
-  text-align: center;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 1.15rem;
-}
-
-/* The shared field style reserves room for a leading icon. That makes a six-digit OTP
-   look off-centre, especially with its deliberate character spacing. OTPs are a single,
-   fixed-width value, so keep the key as an overlay and centre the digits in the full bar. */
-.wa-code-form .field-input {
-  min-height: 3.5rem;
-}
-
-.wa-code-form .field-input > i {
-  pointer-events: none;
-}
-
-.wa-code-form .field-input .wa-otp-input {
-  min-height: 3.5rem !important;
-  padding-inline: 1rem !important;
-  direction: ltr !important;
-  letter-spacing: 0.42em !important;
-  text-align: center !important;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
-  font-size: clamp(1.1rem, 4vw, 1.3rem) !important;
   font-variant-numeric: tabular-nums;
-  caret-color: #20bddc;
 }
 
-.wa-code-form .field-input .wa-otp-input::placeholder {
-  letter-spacing: 0.28em;
-  opacity: 0.72;
+.wa-otp-input::placeholder {
+  color: var(--rule-strong);
 }
 
 .wa-error {
   margin: 0;
-  color: #d64545;
-  line-height: 1.6;
-}
-
-/* aurexis-whatsapp-exact-00a03c-v10-5-2 */
-.wa-button,
-button[class*="whatsapp"],
-button[class*="WhatsApp"],
-.ax-whatsapp-button,
-button:has(.fa-whatsapp),
-button:has([class*="whatsapp"]) {
-  background:#00A03C!important;
-  background-image:none!important;
-  border-color:#00A03C!important;
-  color:#FFFFFF!important;
-  opacity:1!important;
-  font-size:1.06rem!important;
-  font-weight:700!important;
-  letter-spacing:.035em!important;
-  gap:.72rem!important;
-  column-gap:.72rem!important;
-  box-shadow:0 10px 24px rgba(0,160,60,.20)!important;
-}
-
-.wa-button .fa-whatsapp,
-.wa-button [class*="whatsapp"],
-button[class*="whatsapp"] .fa-whatsapp,
-button[class*="WhatsApp"] .fa-whatsapp,
-.ax-whatsapp-button .fa-whatsapp,
-button:has(.fa-whatsapp) .fa-whatsapp,
-button:has([class*="whatsapp"]) [class*="whatsapp"] {
-  font-size:1.34em!important;
-  line-height:1!important;
-  color:#FFFFFF!important;
-  flex:0 0 auto!important;
-}
-
-.wa-button:hover,
-button[class*="whatsapp"]:hover,
-button[class*="WhatsApp"]:hover,
-.ax-whatsapp-button:hover,
-button:has(.fa-whatsapp):hover,
-button:has([class*="whatsapp"]):hover {
-  background:#008F36!important;
-  background-image:none!important;
-  border-color:#008F36!important;
-  color:#FFFFFF!important;
-  box-shadow:0 12px 28px rgba(0,160,60,.25)!important;
-}
-
-.wa-button:active,
-button[class*="whatsapp"]:active,
-button[class*="WhatsApp"]:active,
-.ax-whatsapp-button:active,
-button:has(.fa-whatsapp):active,
-button:has([class*="whatsapp"]):active {
-  background:#007F30!important;
-  background-image:none!important;
-  border-color:#007F30!important;
-  color:#FFFFFF!important;
-  transform:translateY(1px)!important;
-}
-
-.wa-button:focus-visible,
-button[class*="whatsapp"]:focus-visible,
-button[class*="WhatsApp"]:focus-visible,
-.ax-whatsapp-button:focus-visible,
-button:has(.fa-whatsapp):focus-visible,
-button:has([class*="whatsapp"]):focus-visible {
-  outline:3px solid rgba(0,160,60,.24)!important;
-  outline-offset:2px!important;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  color: var(--bad);
+  background: var(--bad-soft);
+  font-size: var(--fs-13);
 }
 </style>

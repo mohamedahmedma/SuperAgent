@@ -1,37 +1,32 @@
 <template>
   <div :class="['chat-workspace', { 'advanced-mode': showAdvanced }]">
-    <section class="chat-area">
-      <header class="chat-header">
-        <div class="header-info">
-          <h1>{{ sessionTitle }}</h1>
-        </div>
+    <section class="chat-area" :dir="language === 'ar' ? 'rtl' : 'ltr'" :lang="language">
+      <h1 class="sr-only">{{ sessionTitle }}</h1>
+
+      <div v-if="chatStore.messages.length === 0" ref="servicesRef" class="services-float">
         <button
-          v-if="chatStore.messages.length === 0"
+         
           type="button"
           class="services-launcher"
           :aria-expanded="servicesOpen"
           aria-controls="school-services-popover"
-          :aria-label="language === 'ar' ? 'فتح الخدمات السريعة' : 'Open quick services'"
           @click="servicesOpen = !servicesOpen"
         >
-          <i class="fa-solid fa-bolt" aria-hidden="true"></i>
-          <span>{{ language === 'ar' ? 'خدمات سريعة' : 'Quick services' }}</span>
+          <span class="services-launcher__orb" aria-hidden="true"><i class="fa-solid fa-table-cells-large"></i></span>
+          <span class="services-launcher__label">{{ ui.servicesTitle }}</span>
+          <i :class="['fa-solid fa-chevron-down services-caret', { open: servicesOpen }]" aria-hidden="true"></i>
         </button>
-      </header>
 
-      <div :class="['chat-container', { 'has-messages': chatStore.messages.length > 0 }]" ref="chatContainerRef" @scroll.passive="onScroll">
-        <div v-if="chatStore.messages.length === 0" class="parent-dashboard">
-          <WelcomeScreen :language="language" @use-question="useSuggestedQuestion" />
-
-          <Transition name="services-pop">
-          <aside v-if="servicesOpen" id="school-services-popover" class="parent-services" aria-label="School services">
+        <Transition name="services-pop">
+          <aside v-if="servicesOpen" id="school-services-popover" class="parent-services" :aria-label="ui.servicesTitle">
             <div class="parent-services-hero">
-              <div class="robot-frame" aria-hidden="true"><AurexisRobot /></div>
-              <h2>{{ ui.assistantTitle }}</h2>
-              <p>{{ ui.assistantDescription }}</p>
+              <span class="parent-services-mark" aria-hidden="true"><BrandLogo size="lg" /></span>
+              <span>
+                <h2>{{ ui.assistantTitle }}</h2>
+                <p>{{ ui.assistantDescription }}</p>
+              </span>
             </div>
             <div class="parent-services-list">
-              <h3>{{ ui.servicesTitle }}</h3>
               <button
                 v-for="service in localizedServices"
                 :key="service.label"
@@ -41,23 +36,29 @@
               >
                 <span class="quick-service-icon"><i :class="service.icon" aria-hidden="true"></i></span>
                 <span>{{ service.label }}</span>
-                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                <i :class="language === 'ar' ? 'fa-solid fa-chevron-left' : 'fa-solid fa-chevron-right'" aria-hidden="true"></i>
               </button>
             </div>
           </aside>
-          </Transition>
+        </Transition>
+      </div>
+
+      <div :class="['chat-container', { 'has-messages': chatStore.messages.length > 0 }]" ref="chatContainerRef" @scroll.passive="onScroll">
+        <div v-if="chatStore.messages.length === 0" class="parent-dashboard">
+          <WelcomeScreen :language="language" @use-question="useSuggestedQuestion" />
+
         </div>
 
         <div v-if="chatStore.isLoadingOlderMessages" class="older-messages-status">
           <i class="fa-solid fa-spinner fa-spin"></i>
-          <span>Loading earlier messages…</span>
+          <span>{{ language === 'ar' ? 'جارٍ تحميل الرسائل السابقة…' : 'Loading earlier messages…' }}</span>
         </div>
 
         <div
           v-else-if="chatStore.messages.length && !chatStore.canLoadOlderMessages && hasPaged"
           class="older-messages-status older-messages-start"
         >
-          <span>Beginning of this conversation</span>
+          <span>{{ language === 'ar' ? 'بداية هذه المحادثة' : 'Beginning of this conversation' }}</span>
         </div>
 
         <MessageItem
@@ -84,7 +85,7 @@ import WelcomeScreen from './WelcomeScreen.vue';
 import MessageItem from './MessageItem.vue';
 import ChatInput from './ChatInput.vue';
 import KnowledgeContextPanel from './KnowledgeContextPanel.vue';
-import AurexisRobot from '@/components/AurexisRobot.vue';
+import BrandLogo from '@/components/BrandLogo.vue';
 import { useChatStore } from '@/stores/chat';
 import { useSessionStore } from '@/stores/sessions';
 
@@ -119,14 +120,34 @@ const localizedServices = computed(() => ui.value.services);
 const chatContainerRef = ref<HTMLDivElement | null>(null);
 const messageItemRefs = ref<any[]>([]);
 const servicesOpen = ref(false);
+const servicesRef = ref<HTMLDivElement | null>(null);
+
+// The quick-services sheet closes on Escape, on a press outside it, and once a
+// service has been chosen.
+const onDocumentPointerDown = (event: PointerEvent) => {
+  if (servicesOpen.value && servicesRef.value && !servicesRef.value.contains(event.target as Node)) {
+    servicesOpen.value = false;
+  }
+};
+const onDocumentKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') servicesOpen.value = false;
+};
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointerDown);
+  document.addEventListener('keydown', onDocumentKeydown);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown);
+  document.removeEventListener('keydown', onDocumentKeydown);
+});
 
 const sessionTitle = computed(() => {
   const session = sessionStore.sessions.find((item) => item.session_id === chatStore.sessionId);
   if (session?.title) return session.title;
   const firstUserMessage = chatStore.messages.find((message) => message.isUser && message.text.trim());
-  if (!firstUserMessage) return 'New conversation';
+  if (!firstUserMessage) return props.language === 'ar' ? 'محادثة جديدة' : 'New conversation';
   const text = firstUserMessage.text.trim();
-  return text.length > 28 ? text.slice(0, 28) + '…' : text;
+  return text.length > 48 ? text.slice(0, 48) + '…' : text;
 });
 
 onBeforeUpdate(() => {
@@ -152,6 +173,7 @@ const scrollToBottom = () => {
 };
 
 const useSuggestedQuestion = async (question: string) => {
+  servicesOpen.value = false;
   chatStore.userInput = question;
   await nextTick();
   document.querySelector<HTMLTextAreaElement>('.chat-input-textarea')?.focus();
@@ -251,7 +273,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 10px 0 14px;
   font-size: 0.78rem;
-  color: var(--text-muted, #8a8a8a);
+  color: var(--faint);
 }
 .older-messages-start { opacity: 0.7; }
 </style>

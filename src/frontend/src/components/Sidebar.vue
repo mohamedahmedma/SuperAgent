@@ -1,43 +1,34 @@
 <template>
   <aside class="sidebar">
-    <div class="sidebar-header">
-      <div class="logo-icon" aria-hidden="true">
-        <BrandLogo size="md" />
-      </div>
-      <div class="brand-copy">
-        <h1>Aurexis</h1>
-        <span>School Assistant</span>
-      </div>
-    </div>
-
-    <div class="workspace-switcher">
-      <span class="workspace-orb" aria-hidden="true"></span>
-      <span class="workspace-copy">
-        <strong>Private School Space</strong>
-        <small>{{ workspaceMeta }}</small>
+    <div class="sidebar-header" :title="t.toggle">
+      <span class="logo-icon" aria-hidden="true"><BrandLogo size="md" on-navy /></span>
+      <span class="brand-copy">
+        <strong lang="en" dir="ltr">chalkmind</strong>
+        <small>{{ t.tagline }}</small>
       </span>
-      <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
     </div>
 
-    <nav class="sidebar-nav" aria-label="Main navigation">
+    <nav class="sidebar-nav" :aria-label="t.nav">
       <button
         type="button"
         :class="['nav-btn', { active: chatStore.activeNav === 'newChat' }]"
-        aria-label="Chat"
+        :aria-label="t.newChat"
+        :title="t.newChat"
         @click="onNewChat"
       >
-        <i class="fa-regular fa-message"></i>
-        <span>Chat</span>
+        <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+        <span>{{ t.newChat }}</span>
       </button>
 
       <button
         type="button"
         :class="['nav-btn', { active: chatStore.activeNav === 'history' }]"
-        aria-label="History"
+        :aria-label="t.history"
+        :title="t.history"
         @click="onHistory"
       >
-        <i class="fa-solid fa-clock-rotate-left"></i>
-        <span>History</span>
+        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+        <span>{{ t.history }}</span>
         <small v-if="sessionStore.sessions.length" class="nav-count">
           {{ sessionStore.sessions.length }}
         </small>
@@ -47,16 +38,17 @@
         v-if="authStore.isAdmin"
         type="button"
         :class="['nav-btn', { active: chatStore.activeNav === 'settings' }]"
-        aria-label="Knowledge base"
+        :aria-label="t.knowledge"
+        :title="t.knowledge"
         @click="onSettings"
       >
-        <i class="fa-regular fa-bookmark"></i>
-        <span>Knowledge base</span>
+        <i class="fa-regular fa-folder-open" aria-hidden="true"></i>
+        <span>{{ t.knowledge }}</span>
       </button>
     </nav>
 
-    <template v-if="authStore.isAuthenticated">
-      <div class="sidebar-section-label">Recent sessions</div>
+    <section v-if="authStore.isAuthenticated" class="sidebar-recents-block" :aria-label="t.recent">
+      <h2 class="sidebar-section-label">{{ t.recent }}</h2>
       <div class="sidebar-recents">
         <div
           v-for="session in recentSessions"
@@ -68,95 +60,89 @@
             :class="['recent-session', { active: session.session_id === chatStore.sessionId }]"
             @click="onLoadSession(session.session_id)"
           >
-            <span class="recent-dot" aria-hidden="true"></span>
+            <span :class="['recent-dot', { live: session.isStreaming }]" aria-hidden="true"></span>
             <span class="recent-copy">
-              <strong>{{ session.title || 'Untitled session' }}</strong>
+              <strong>{{ session.title || t.untitled }}</strong>
               <small>
-                {{ session.isStreaming ? 'Generating' : session.message_count + ' messages' }}
-                Â· {{ formatRelativeTime(session.updated_at) }}
+                <span>{{ session.isStreaming ? t.generating : t.messages(session.message_count) }}</span>
+                <span>{{ formatRelativeTime(session.updated_at) }}</span>
               </small>
             </span>
           </button>
           <button
             type="button"
             class="recent-session-delete"
-            :title="`Delete ${session.title || 'session'}`"
-            aria-label="Delete recent session"
+            :title="t.deleteSession"
+            :aria-label="t.deleteSession"
             @click.stop="onDeleteRecentSession(session.session_id)"
           >
             <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
           </button>
         </div>
-        <div v-if="!recentSessions.length" class="recent-empty">
-          No conversations yet — ask Aurexis a question.
-        </div>
+        <p v-if="!recentSessions.length" class="recent-empty">{{ t.empty }}</p>
       </div>
-    </template>
+    </section>
 
     <div class="sidebar-bottom">
-      <div class="settings-menu">
-        <button type="button" class="settings-trigger" aria-label="Settings" @click="settingsOpen = !settingsOpen"><i class="fa-solid fa-gear"></i><span>Settings</span></button>
-        <div v-if="settingsOpen" class="settings-popover">
-          <span class="settings-label">Appearance</span>
-          <div class="theme-control">
-            <span class="theme-control-label"><i :class="theme === 'light' ? 'fa-regular fa-sun' : 'fa-regular fa-moon'"></i><span>{{ theme === 'light' ? 'Light mode' : 'Dark mode' }}</span></span>
-            <ThemeToggle :theme="theme" @toggle="$emit('toggle-theme')" />
-          </div>
-          <span class="settings-label">Language</span>
-          <div class="language-control" aria-label="Language">
-            <button type="button" :class="{ active: language === 'en' }" @click="$emit('set-language', 'en'); settingsOpen = false">EN</button>
-            <button type="button" :class="{ active: language === 'ar' }" @click="$emit('set-language', 'ar'); settingsOpen = false">العربية</button>
-          </div>
-        </div>
-      </div>
-      <div class="legacy-settings-content">
-      <div class="language-control" aria-label="Language">
-        <button type="button" :class="{ active: language === 'en' }" :aria-pressed="language === 'en'" @click="$emit('set-language', 'en')">EN</button>
-        <button type="button" :class="{ active: language === 'ar' }" :aria-pressed="language === 'ar'" @click="$emit('set-language', 'ar')">العربية</button>
-      </div>
-
-      <div class="theme-control">
-        <span class="theme-control-label">
-          <i :class="theme === 'light' ? 'fa-regular fa-sun' : 'fa-regular fa-moon'"></i>
-          <span>{{ theme === 'light' ? 'Light mode' : 'Dark mode' }}</span>
-        </span>
-        <ThemeToggle :theme="theme" @toggle="$emit('toggle-theme')" />
-      </div>
-      </div>
-
       <div v-if="authStore.isAuthenticated" class="user-panel">
-        <span class="user-avatar">{{ userInitials }}</span>
+        <span class="user-avatar" aria-hidden="true">{{ userInitials }}</span>
         <span class="user-copy">
-          <strong>{{ authStore.currentUser?.username }}</strong>
+          <strong :title="authStore.currentUser?.username">{{ authStore.currentUser?.username }}</strong>
           <small>{{ roleLabel }}</small>
         </span>
         <span class="user-actions">
           <button
             type="button"
             class="clear-chat-btn"
-            title="Clear current chat"
-            aria-label="Clear current chat"
+            :title="t.clearChat"
+            :aria-label="t.clearChat"
             @click="chatStore.handleClearChat"
           >
-            <i class="fa-regular fa-trash-can"></i>
+            <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
           </button>
-          <button type="button" title="Settings" aria-label="Settings" @click="settingsOpen = true">
-            <i class="fa-solid fa-gear"></i>
+          <button type="button" class="settings-trigger" :title="t.settings" :aria-label="t.settings" @click="settingsOpen = true">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
           </button>
-          <button type="button" title="Log out" aria-label="Log out" @click="onLogout">
-            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          <button type="button" class="logout-btn" :title="t.logout" :aria-label="t.logout" @click="onLogout">
+            <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
           </button>
         </span>
       </div>
     </div>
+
     <Teleport to="body">
-    <div v-if="settingsOpen" class="settings-dialog-backdrop" @click.self="settingsOpen = false">
-      <section class="settings-dialog" :dir="language === 'ar' ? 'rtl' : 'ltr'" role="dialog" aria-modal="true" :aria-label="language === 'ar' ? 'الإعدادات' : 'Settings'">
-        <header><div><span>{{ language === 'ar' ? 'التفضيلات' : 'Preferences' }}</span><h2>{{ language === 'ar' ? 'الإعدادات' : 'Settings' }}</h2></div><button type="button" :aria-label="language === 'ar' ? 'إغلاق الإعدادات' : 'Close settings'" @click="settingsOpen = false"><i class="fa-solid fa-xmark"></i></button></header>
-        <div class="settings-dialog-row"><div><strong>{{ language === 'ar' ? 'المظهر' : 'Appearance' }}</strong><small>{{ theme === 'light' ? (language === 'ar' ? 'الوضع الفاتح' : 'Light mode') : (language === 'ar' ? 'الوضع الداكن' : 'Dark mode') }}</small></div><ThemeToggle :theme="theme" @toggle="$emit('toggle-theme')" /></div>
-        <div class="settings-dialog-row"><div><strong>{{ language === 'ar' ? 'اللغة' : 'Language' }}</strong><small>{{ language === 'ar' ? 'اختر لغة الواجهة' : 'Choose interface language' }}</small></div><div class="language-control"><button type="button" :class="{ active: language === 'en' }" :aria-pressed="language === 'en'" @click="$emit('set-language', 'en')">EN</button><button type="button" :class="{ active: language === 'ar' }" :aria-pressed="language === 'ar'" @click="$emit('set-language', 'ar')">العربية</button></div></div>
-      </section>
-    </div>
+      <Transition name="sheet">
+        <div v-if="settingsOpen" class="settings-dialog-backdrop" @click.self="settingsOpen = false" @keydown.esc="settingsOpen = false">
+          <section class="settings-dialog" :dir="language === 'ar' ? 'rtl' : 'ltr'" role="dialog" aria-modal="true" :aria-label="t.settings">
+            <header>
+              <h2>{{ t.settings }}</h2>
+              <button type="button" class="settings-close" :aria-label="t.closeSettings" @click="settingsOpen = false"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </header>
+            <div class="settings-dialog-row">
+              <div>
+                <strong>{{ t.appearance }}</strong>
+                <small>{{ theme === 'light' ? t.light : t.dark }}</small>
+              </div>
+              <ThemeToggle :theme="theme" @toggle="$emit('toggle-theme')" />
+            </div>
+            <div class="settings-dialog-row">
+              <div>
+                <strong>{{ t.language }}</strong>
+                <small>{{ t.languageHint }}</small>
+              </div>
+              <div class="language-control" role="group" :aria-label="t.language">
+                <button type="button" :class="{ active: language === 'en' }" :aria-pressed="language === 'en'" @click="$emit('set-language', 'en')">English</button>
+                <button type="button" :class="{ active: language === 'ar' }" :aria-pressed="language === 'ar'" @click="$emit('set-language', 'ar')">العربية</button>
+              </div>
+            </div>
+            <p class="settings-signature">
+              <span lang="en" dir="ltr">Powered by
+                <a href="https://aurexis.cc/" target="_blank" rel="noopener noreferrer">AUREXIS</a>
+              </span>
+            </p>
+          </section>
+        </div>
+      </Transition>
     </Teleport>
   </aside>
 </template>
@@ -169,7 +155,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useChatStore } from '@/stores/chat';
 import { useSessionStore } from '@/stores/sessions';
 
-defineProps<{ theme: 'dark' | 'light'; language: 'en' | 'ar' }>();
+const props = defineProps<{ theme: 'dark' | 'light'; language: 'en' | 'ar' }>();
 defineEmits<{ (e: 'toggle-theme'): void; (e: 'set-language', language: 'en' | 'ar'): void }>();
 
 const authStore = useAuthStore();
@@ -179,13 +165,35 @@ const settingsOpen = ref(false);
 
 const recentSessions = computed(() => sessionStore.sessions.slice(0, 4));
 
-const workspaceMeta = computed(() => {
-  if (!authStore.isAuthenticated) return 'Private';
-  return (sessionStore.sessions.length || 0) + ' sessions · Private';
-});
+
+const copy = {
+  en: {
+    tagline: 'Parent assistant', by: 'by', toggle: 'Collapse or expand the sidebar', nav: 'Main navigation',
+    newChat: 'New chat', history: 'History', knowledge: 'Knowledge base', recent: 'Recent',
+    untitled: 'Untitled conversation', generating: 'Writing an answer…',
+    messages: (n: number) => (n === 1 ? '1 message' : `${n} messages`),
+    deleteSession: 'Delete conversation', empty: 'Your conversations will appear here.',
+    clearChat: 'Clear this chat', settings: 'Settings', logout: 'Sign out', closeSettings: 'Close settings',
+    appearance: 'Appearance', light: 'Light', dark: 'Dark',
+    language: 'Language', languageHint: 'Interface and suggested questions',
+    admin: 'Administrator', parent: 'Parent account',
+  },
+  ar: {
+    tagline: 'مساعد أولياء الأمور', by: 'من', toggle: 'طي الشريط الجانبي أو توسيعه', nav: 'التنقل الرئيسي',
+    newChat: 'محادثة جديدة', history: 'السجل', knowledge: 'قاعدة المعرفة', recent: 'الأحدث',
+    untitled: 'محادثة بلا عنوان', generating: 'يكتب الإجابة…',
+    messages: (n: number) => (n === 1 ? 'رسالة واحدة' : `${n} رسائل`),
+    deleteSession: 'حذف المحادثة', empty: 'ستظهر محادثاتك هنا.',
+    clearChat: 'مسح هذه المحادثة', settings: 'الإعدادات', logout: 'تسجيل الخروج', closeSettings: 'إغلاق الإعدادات',
+    appearance: 'المظهر', light: 'فاتح', dark: 'داكن',
+    language: 'اللغة', languageHint: 'الواجهة والأسئلة المقترحة',
+    admin: 'مسؤول', parent: 'حساب ولي أمر',
+  },
+} as const;
+const t = computed(() => copy[props.language]);
 
 const roleLabel = computed(() =>
-  authStore.currentUser?.role === 'admin' ? 'Administrator' : 'Standard user'
+  authStore.currentUser?.role === 'admin' ? t.value.admin : t.value.parent
 );
 
 const userInitials = computed(() => {
@@ -262,14 +270,16 @@ const onLogout = () => {
 
 const formatRelativeTime = (value: string) => {
   const timestamp = new Date(value).getTime();
-  if (!Number.isFinite(timestamp)) return 'Just now';
+  const locale = props.language === 'ar' ? 'ar' : 'en';
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  if (!Number.isFinite(timestamp)) return rtf.format(0, 'second');
   const diffMinutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
-  if (diffMinutes < 1) return 'Just now';
-  if (diffMinutes < 60) return diffMinutes + ' minutes ago';
+  if (diffMinutes < 1) return props.language === 'ar' ? 'الآن' : 'Just now';
+  if (diffMinutes < 60) return rtf.format(-diffMinutes, 'minute');
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return diffHours + ' hours ago';
+  if (diffHours < 24) return rtf.format(-diffHours, 'hour');
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return diffDays + ' days ago';
-  return new Date(value).toLocaleDateString();
+  if (diffDays < 7) return rtf.format(-diffDays, 'day');
+  return new Date(value).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 };
 </script>
