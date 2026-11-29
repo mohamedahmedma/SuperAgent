@@ -79,12 +79,22 @@ rollback() {
   fi
 }
 pull_images() {
-  # A dropped registry connection (seen as "connection reset by peer" mid-layer) is
-  # transient; layers that already finished are kept, so a retry resumes the rest.
-  local i
-  for i in 1 2 3 4; do
-    "${compose[@]}" pull "${apps[@]}" && return 0
-    echo "Image pull failed (attempt $i of 4); retrying" >&2
+  # Pull only what this host lacks. The release workflow normally delivers every image
+  # beforehand (from the registry, or from the runner over SSH when this host's
+  # registry connection keeps dropping), so this usually finds nothing to do.
+  local service key i missing=()
+  for service in "${apps[@]}"; do
+    key="${service^^}_IMAGE_TAG"
+    docker image inspect "$image_prefix/$service:${candidate_values[$key]}" >/dev/null 2>&1 \
+      || missing+=("$service")
+  done
+  if [ "${#missing[@]}" -eq 0 ]; then
+    echo 'Every release image is already on this host'
+    return 0
+  fi
+  for i in 1 2 3; do
+    "${compose[@]}" pull "${missing[@]}" && return 0
+    echo "Image pull failed (attempt $i of 3); retrying" >&2
     sleep $((i * 10))
   done
   return 1
