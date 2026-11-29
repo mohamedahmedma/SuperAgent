@@ -9,10 +9,13 @@ COPY pyproject.toml uv.lock README.md ./
 # dependency added to pyproject but never locked is silently left out, and the image
 # builds, ships and then dies at import — which is how a missing snowballstemmer reached
 # production. The check costs nothing and turns that into a failed build.
+#
+# This is the ONLY sync. The project is virtual (nothing of its own is installed), so a
+# second sync after copying the source added nothing - but it recompiled the bytecode
+# of every package, which gave the ~600MB .venv layer a new digest on every source
+# change and made the server re-download all of it on each release. Built from the
+# lockfile alone, the layer is cached and byte-identical until uv.lock changes.
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
-COPY src/backend ./src/backend
-COPY src/schoolauth ./src/schoolauth
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 
 FROM python:3.12.11-slim-bookworm
 # PYTHONPATH, because nothing is installed: uv locks this project as virtual, so the

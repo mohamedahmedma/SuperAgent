@@ -63,6 +63,16 @@ jobs:
           fi
           test -s ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          # One authenticated connection, reused by every later ssh/scp in this job,
+          # instead of a fresh handshake and password login for each command.
+          cat > ~/.ssh/config <<'CONFIG'
+          Host *
+            ControlMaster auto
+            ControlPath ~/.ssh/cm-%C
+            ControlPersist 30m
+            ServerAliveInterval 30
+          CONFIG
+          chmod 600 ~/.ssh/config
       - name: Copy topology and bootstrap separate credentials
         shell: bash
         run: |

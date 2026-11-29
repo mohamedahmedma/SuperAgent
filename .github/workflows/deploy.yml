@@ -20,16 +20,44 @@ env:
   VITE_IDENTITY_BASE_URL: ""
 
 jobs:
+  # A merge of an up-to-date PR has exactly the tree CI already passed on that PR, so
+  # CI is not run twice. Anything else runs the full CI (see the script for the rules).
+  verify:
+    name: Stage 1 - CI already passed on the PR?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      verified: ${{ steps.pr.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 .github/scripts/ci-passed-on-pr.py
+
   ci:
     name: Stage 1 - CI
+    needs: verify
+    if: needs.verify.outputs.verified != 'true'
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
   changes:
     name: Stage 2 - Detect changed services
-    needs: ci
+    needs: [verify, ci]
+    if: >-
+      ${{ !cancelled() && needs.verify.result == 'success' &&
+          (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
@@ -37,6 +65,7 @@ jobs:
       records: ${{ steps.detect.outputs.records }}
       sis: ${{ steps.detect.outputs.sis }}
       services: ${{ steps.detect.outputs.services }}
+      deploy: ${{ steps.detect.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -49,52 +78,35 @@ jobs:
       - id: detect
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
-          # The baseline is the last commit that actually FINISHED a successful deploy -
-          # a tag the `mark-deployed` job at the end of this workflow moves, and only once
-          # `deploy` (every step of it, including the external verification at the end)
-          # has succeeded. `github.event.before` (the branch tip before this push) is not
-          # that: it still advances when a push's own CI or CD failed, so the next push's
-          # diff silently treats the failed push's changes as already deployed and never
-          # rebuilds the services they touched.
-          #
-          # That is what happened on 2026-10-02: a push moved every backend/identity/
-          # records/sis file under src/, but failed Stage 1 CI, so Stage 3 never ran for
-          # it. The next push touched only frontend files, diffed from that failed push's
-          # SHA as `before`, and correctly saw no backend/identity/records/sis change - so
-          # those services kept running their pre-move images, whose `alembic.ini` was not
-          # at the path this workflow now runs it from, and the release failed migrating.
-          #
-          # A missing or unreachable tag (first run ever, or a history this checkout does
-          # not have) falls back to `github.event.before` exactly as before; a diff against
-          # that failing in turn falls back to `git ls-files` - every file, every service
-          # rebuilt - which is the fail-open behaviour this script already had.
+          # Diff from the last commit that actually FINISHED a production deploy (the tag
+          # Stage 4 moves), not from the previous push: a push whose release failed or was
+          # never approved must not count as deployed, or its services are never rebuilt.
+          # No tag falls back to the previous push; a failing diff falls back to every file.
           git fetch origin 'refs/tags/production-deployed:refs/tags/production-deployed' 2>/dev/null || true
-          baseline="$(git rev-parse --verify -q production-deployed || echo '${{ github.event.before }}')"
+          baseline="$(git rev-parse --verify -q production-deployed || echo "$BEFORE")"
           changed="$(git diff --name-only "$baseline" "$GITHUB_SHA" 2>/dev/null || git ls-files)"
-          # Unchanged services must have an explicit, successful-production image version.
-          # Legacy/missing/expired manifests rebuild all five rather than inventing tags.
+          # Unchanged services reuse the image versions of the last successful release.
+          # A missing or expired baseline manifest rebuilds all five instead of guessing.
           all=false
           if ! python3 deploy/scripts/release-manifest.py baseline --repo "$GITHUB_REPOSITORY" \
             --commit "$baseline" --output baseline-manifest.json; then
             all=true
             printf '{}\n' > baseline-manifest.json
           fi
-          backend=false; frontend=false; identity=false; records=false; sis=false
+          # Only what ships matters: tests, docs and workflow edits never rebuild or redeploy.
+          backend=false; frontend=false; identity=false; records=false; sis=false; infra=false
           while IFS= read -r file; do
             case "$file" in
-              # A CI-policy change commonly follows a failed release (for example, a
-              # dependency-download timeout). Rebuild every image in that recovery run;
-              # otherwise the pipeline can go green while silently skipping the app
-              # commit whose previous production run never published its image.
-              .github/workflows/ci.yml|.github/workflows/deploy*.yml|deploy/*|docker-compose*.yml|Dockerfile|pyproject.toml|uv.lock) all=true ;;
-              src/backend/*) backend=true ;;
+              Dockerfile|pyproject.toml|uv.lock|src/backend/*) backend=true ;;
               src/frontend/*) frontend=true ;;
               src/identity/*) identity=true ;;
               src/records/*) records=true ;;
               src/sis/*) sis=true ;;
               src/schoolauth/*) backend=true; identity=true; records=true ;;
+              deploy/*|docker-compose*.yml) infra=true ;;
             esac
           done <<< "$changed"
           if [ "$all" = true ]; then backend=true; frontend=true; identity=true; records=true; sis=true; fi
@@ -104,7 +116,17 @@ jobs:
             echo "$service=$value" >> "$GITHUB_OUTPUT"
             if [ "$value" = true ]; then services="$services $service"; fi
           done
-          echo "services=${services# }" >> "$GITHUB_OUTPUT"
+          services="${services# }"
+          deploy=false
+          if [ -n "$services" ] || [ "$infra" = true ]; then deploy=true; fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release plan (since ${baseline:0:7})"
+            echo "- Images to rebuild: ${services:-none}"
+            echo "- Server configuration changed: $infra"
+            echo "- Production deploy needed: **$deploy**"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: baseline-manifest
@@ -244,6 +266,7 @@ jobs:
       ${{
         !cancelled() &&
         needs.changes.result == 'success' &&
+        needs.changes.outputs.deploy == 'true' &&
         (needs.cd-publish-backend.result == 'success' || needs.cd-publish-backend.result == 'skipped') &&
         (needs.cd-publish-frontend.result == 'success' || needs.cd-publish-frontend.result == 'skipped') &&
         (needs.cd-publish-identity.result == 'success' || needs.cd-publish-identity.result == 'skipped') &&
@@ -276,8 +299,9 @@ jobs:
     name: Stage 3 - Deploy production (approval required)
     needs: [changes, cd-release-ready]
     # The only approval gate: the run waits here until a Production reviewer approves.
+    # A push that changes nothing that ships ends green after Stage 2 without asking.
     if: >-
-      ${{ !cancelled() && needs.changes.result == 'success' && needs.cd-release-ready.result == 'success' }}
+      ${{ !cancelled() && needs.changes.outputs.deploy == 'true' && needs.cd-release-ready.result == 'success' }}
     uses: ./.github/workflows/deploy-environment.yml
     secrets: inherit
 
