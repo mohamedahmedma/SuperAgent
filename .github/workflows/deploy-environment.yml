@@ -92,6 +92,37 @@ jobs:
             "umask 077; cat > '$DEPLOY_PATH/.letsencrypt-email'"
           printf '%s' "$GHCR_TOKEN" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+      - name: Deliver the release images to the server
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote() { sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "$@"; }
+          logged_in=false
+          # fd 3, so the ssh calls inside the loop cannot swallow the rest of the file.
+          while IFS='=' read -r key tag <&3; do
+            case "$key" in *_IMAGE_TAG) ;; *) continue ;; esac
+            service="$(printf '%s' "${key%_IMAGE_TAG}" | tr '[:upper:]' '[:lower:]')"
+            image="$IMAGE_PREFIX/$service:$tag"
+            if remote "docker image inspect '$image' >/dev/null 2>&1"; then
+              echo "Already on the server: $image"
+              continue
+            fi
+            if remote "docker pull -q '$image'" </dev/null; then
+              echo "Pulled by the server: $image"
+              continue
+            fi
+            # The server's connection to ghcr.io has repeatedly been reset partway through
+            # large layers, restarting them from zero each time. Fetch the image on the
+            # runner instead and stream it over the existing SSH connection.
+            echo "::warning::The server could not pull $service from ghcr.io; sending it from the runner"
+            if [ "$logged_in" = false ]; then
+              printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+              logged_in=true
+            fi
+            docker pull -q "$image"
+            docker save "$image" | gzip -1 | remote 'gunzip | docker load'
+            remote "docker image inspect '$image' >/dev/null"
+          done 3< candidate-image-tags.env
       - name: Release and restore previous images on failure
         shell: bash
         run: |
