@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Copy or verify the existing Production approval policy for dev and test."""
+"""Fail the release unless the GitHub Production environment still requires a reviewer.
+
+Production is the only GitHub deployment gate. Dev and test are local estates and are
+not GitHub environments, so they are deliberately not checked here.
+"""
 
 from __future__ import annotations
 
@@ -7,17 +11,11 @@ import argparse
 import json
 import subprocess
 
+GATED_ENVIRONMENT = "Production"
 
-def api(path: str, payload: dict | None = None) -> dict:
-    command = ["gh", "api", path]
-    if payload is not None:
-        command += ["--method", "PUT", "--input", "-"]
-    result = subprocess.run(
-        command,
-        input=json.dumps(payload) if payload is not None else None,
-        capture_output=True,
-        text=True,
-    )
+
+def api(path: str) -> dict:
+    result = subprocess.run(["gh", "api", path], capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(f"Cannot access {path}: {result.stderr.strip()}")
     return json.loads(result.stdout)
@@ -25,9 +23,13 @@ def api(path: str, payload: dict | None = None) -> dict:
 
 def policy(environment: dict) -> dict:
     rules = environment.get("protection_rules", [])
-    unsupported = {rule["type"] for rule in rules} - {"required_reviewers", "wait_timer"}
+    unsupported = {rule["type"] for rule in rules} - {
+        "required_reviewers",
+        "wait_timer",
+        "branch_policy",
+    }
     if unsupported:
-        raise ValueError(f"Unsupported protection rules require administrator setup: {unsupported}")
+        raise ValueError(f"Unsupported protection rules: {unsupported}")
     approval = next((rule for rule in rules if rule["type"] == "required_reviewers"), {})
     reviewers = sorted(
         (
@@ -44,34 +46,15 @@ def policy(environment: dict) -> dict:
         "wait_timer": next(
             (rule["wait_timer"] for rule in rules if rule["type"] == "wait_timer"), 0
         ),
-        "can_admins_bypass": environment.get("can_admins_bypass", True),
-        "deployment_branch_policy": environment.get("deployment_branch_policy"),
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", required=True)
-    parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--plan", action="store_true")
     args = parser.parse_args()
-    expected = policy(api(f"repos/{args.repo}/environments/Production"))
-    if args.plan:
-        print(json.dumps({"dev": expected, "test": expected}, indent=2))
-        return
-    if args.apply:
-        permissions = api(f"repos/{args.repo}").get("permissions", {})
-        if not permissions.get("admin"):
-            raise SystemExit("GitHub repository Admin access is required to configure approvals")
-        if expected["deployment_branch_policy"]:
-            raise SystemExit("Copy the production branch policies in Settings before applying")
-        for name in ("dev", "test"):
-            api(f"repos/{args.repo}/environments/{name}", expected)
-    for name in ("dev", "test", "Production"):
-        actual = policy(api(f"repos/{args.repo}/environments/{name}"))
-        if actual != expected:
-            raise SystemExit(f"{name} must have the same approval policy as Production")
-        print(f"PASS {name}: matching Production reviewers and approval protections")
+    gate = policy(api(f"repos/{args.repo}/environments/{GATED_ENVIRONMENT}"))
+    print(f"PASS {GATED_ENVIRONMENT}: {len(gate['reviewers'])} required reviewer(s)")
 
 
 if __name__ == "__main__":

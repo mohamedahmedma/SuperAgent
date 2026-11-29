@@ -1,12 +1,7 @@
-name: Deploy approved environment
+name: Deploy production
 
 on:
   workflow_call:
-    inputs:
-      environment:
-        description: Protected environment in the promotion chain
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -14,22 +9,20 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy approved environment
+    name: Deploy production
     runs-on: ubuntu-latest
     environment:
-      name: ${{ inputs.environment }}
+      name: Production
+      url: https://superagent.aurexis.cc
     env:
-      TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      TARGET_ENVIRONMENT: production
       IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/superagent
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '13.140.153.131' }}
       DEPLOY_PUBLIC_IP: ${{ vars.DEPLOY_PUBLIC_IP || vars.DEPLOY_HOST || '13.140.153.131' }}
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
       SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
-      DEV_ENV_FILE: ${{ secrets.DEV_ENV_FILE }}
-      TEST_ENV_FILE: ${{ secrets.TEST_ENV_FILE }}
       PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
-      GATEWAY_HTPASSWD: ${{ secrets.GATEWAY_HTPASSWD }}
       LETSENCRYPT_EMAIL: ${{ secrets.LETSENCRYPT_EMAIL }}
       GHCR_USER: ${{ github.actor }}
       GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,26 +36,17 @@ jobs:
         run: |
           python3 deploy/scripts/release-manifest.py validate release-manifest.json \
             --release "$GITHUB_SHA" --prefix "$IMAGE_PREFIX" --tags-output candidate-image-tags.env
-      - name: Select and validate the estate
+      - name: Validate the production target
         shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET_ENVIRONMENT" in
-            dev) deploy_path=/opt/superagent-dev ;;
-            test) deploy_path=/opt/superagent-test ;;
-            production)
-              [ "$GITHUB_REF" = refs/heads/main ] || exit 1
-              deploy_path=/opt/superagent ;;
-            *) exit 1 ;;
-          esac
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::Production deploys only from main'; exit 1; }
+          deploy_path=/opt/superagent
           [ -n "$SSHPASS" ] || { echo '::error::DEPLOY_PASSWORD is missing'; exit 1; }
           case "$DEPLOY_PORT" in *[!0-9]*|'') exit 1 ;; esac
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || exit 1
           [[ "$DEPLOY_PUBLIC_IP" =~ ^[0-9.]+$ ]] || exit 1
           [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
-          if [ "$TARGET_ENVIRONMENT" != production ]; then
-            [ -n "$GATEWAY_HTPASSWD" ] || { echo '::error::Environment GATEWAY_HTPASSWD is missing'; exit 1; }
-          fi
           echo "DEPLOY_PATH=$deploy_path" >> "$GITHUB_ENV"
           cp "deploy/environments/$TARGET_ENVIRONMENT.env" .deployment.env
       - name: Install SSH client and trust server
@@ -88,21 +72,12 @@ jobs:
           sshpass -e scp -P "$DEPLOY_PORT" -r deploy "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
           sshpass -e scp -P "$DEPLOY_PORT" candidate-image-tags.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.candidate-image-tags-$GITHUB_SHA"
           if ! sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "test -s '$DEPLOY_PATH/.env'"; then
-            case "$TARGET_ENVIRONMENT" in
-              dev) bootstrap="$DEV_ENV_FILE" ;;
-              test) bootstrap="$TEST_ENV_FILE" ;;
-              production) bootstrap="$PROD_ENV_FILE" ;;
-            esac
-            [ -n "$bootstrap" ] || { echo "::error::The $TARGET_ENVIRONMENT environment file is missing"; exit 1; }
-            printf '%s' "$bootstrap" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            [ -n "$PROD_ENV_FILE" ] || { echo '::error::PROD_ENV_FILE is missing'; exit 1; }
+            printf '%s' "$PROD_ENV_FILE" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
               "umask 077; cat > '$DEPLOY_PATH/.env.bootstrap'; test -s '$DEPLOY_PATH/.env.bootstrap'; mv '$DEPLOY_PATH/.env.bootstrap' '$DEPLOY_PATH/.env'"
           fi
           # Preserve the operator-validated environment file on later releases.
           sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "chmod 600 '$DEPLOY_PATH/.env'"
-          if [ "$TARGET_ENVIRONMENT" != production ]; then
-            printf '%s\n' "$GATEWAY_HTPASSWD" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-              "umask 077; cat > '$DEPLOY_PATH/.gateway.htpasswd'"
-          fi
           printf '%s' "$LETSENCRYPT_EMAIL" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             "umask 077; cat > '$DEPLOY_PATH/.letsencrypt-email'"
           printf '%s' "$GHCR_TOKEN" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \

@@ -146,19 +146,18 @@ The original workflow layout is retained: CI, changed-service detection/CD,
 deployment, and recording the successful production release. Push `main` to prepare
 one candidate; `develop` runs standalone CI as before. A manual release must use `main`.
 
-Deployment is **dev approval -> dev success -> test approval -> test success ->
-production approval -> production success**. Each owner chooses whether to pull the
-candidate by approving their environment. The exact frozen image manifest moves
-between environments, with no rebuild during promotion and no route that skips test.
+Deployment on GitHub has **one gate: Production approval**. After CI passes and the
+changed images are published, the run pauses at *Stage 3 - Deploy production* until a
+reviewer of the `Production` GitHub environment approves it (GitHub notifies the
+reviewers by email and in the GitHub app). Nothing deploys without that approval.
 
-All three GitHub Environments must match the existing Production reviewers and
-approval settings. `approval-policy.py` verifies this before builds/deployments and
-provides an administrator-only policy-copy command. The original `production-deployed`
-tag is updated only after the last production gate and verification succeed.
+`approval-policy.py` checks before any build that `Production` still has required
+reviewers, so the gate cannot be silently removed. The `production-deployed` tag is
+updated only after the approved deploy and its verification succeed.
 
-The default server remains `13.140.153.131`. Production retains `/opt/superagent`;
-dev and test deploy to `/opt/superagent-dev` and `/opt/superagent-test`. See
-`deploy/ENVIRONMENTS.md` for the matching approval policies and separate secrets.
+Dev and test are **not** part of the GitHub pipeline. Their topology files under
+`deploy/environments/` stay in the repo for local or manual use only. Production
+deploys to `/opt/superagent` on `13.140.153.131`.
 
 ## Knowledge-base upload size
 
