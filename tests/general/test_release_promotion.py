@@ -193,6 +193,18 @@ class PromotionGraphTests(unittest.TestCase):
         self.assertIn("needs.ci.result == 'success'", jobs["changes"]["if"])
         self.assertIn("needs.changes.outputs.deploy == 'true'", jobs["deploy"]["if"])
 
+    def test_jobs_after_a_skipped_ci_do_not_inherit_the_skip(self):
+        # A plain `if:` implies success(), which is false when any upstream job (Stage 1
+        # CI, skipped as already passed on the PR) was skipped - the job silently skips.
+        jobs = yaml.load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+        )["jobs"]
+        for name, job in jobs.items():
+            if name in ("verify", "ci"):
+                continue
+            with self.subTest(job=name):
+                self.assertIn("!cancelled()", job.get("if", ""))
+
     def test_original_granular_cd_jobs_and_stages_remain(self):
         jobs = yaml.load(
             (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
