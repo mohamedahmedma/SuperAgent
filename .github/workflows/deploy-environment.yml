@@ -109,8 +109,9 @@ jobs:
               echo "Already on the server: $image"
               continue
             fi
-            # Bounded: a pull whose connection keeps resetting must not stall the release.
-            if remote "timeout 300 docker pull -q '$image'" </dev/null; then
+            # Over IPv4 and time-bounded (see the script): this host's IPv6 route to
+            # ghcr.io keeps resetting large downloads.
+            if remote "bash '$DEPLOY_PATH/deploy/scripts/pull-images.sh' '$image'" </dev/null; then
               echo "Pulled by the server: $image"
               continue
             fi
