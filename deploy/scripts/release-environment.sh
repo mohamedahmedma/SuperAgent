@@ -78,8 +78,19 @@ rollback() {
     wait_healthy || true
   fi
 }
+pull_images() {
+  # A dropped registry connection (seen as "connection reset by peer" mid-layer) is
+  # transient; layers that already finished are kept, so a retry resumes the rest.
+  local i
+  for i in 1 2 3 4; do
+    "${compose[@]}" pull "${apps[@]}" && return 0
+    echo "Image pull failed (attempt $i of 4); retrying" >&2
+    sleep $((i * 10))
+  done
+  return 1
+}
 attempt() {
-  "${compose[@]}" pull "${apps[@]}" || return 1
+  pull_images || return 1
   "${compose[@]}" up -d --no-build --pull missing --wait --wait-timeout 300 \
     postgres redis etcd minio standalone attu || return 1
   bash deploy/scripts/apply-env.sh --path "$deploy_path" </dev/null || return 1
