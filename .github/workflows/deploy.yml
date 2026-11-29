@@ -136,7 +136,9 @@ jobs:
   cd-publish-backend:
     name: CD - Publish backend image
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    # `!cancelled()` because a plain `if` implies success(), which is false when Stage 1
+    # CI was skipped as already passed on the PR - and the image would never be built.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -159,7 +161,7 @@ jobs:
   cd-publish-frontend:
     name: CD - Publish frontend image
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -184,7 +186,7 @@ jobs:
   cd-publish-identity:
     name: CD - Publish identity image
     needs: changes
-    if: needs.changes.outputs.identity == 'true'
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.identity == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +209,7 @@ jobs:
   cd-publish-records:
     name: CD - Publish records image
     needs: changes
-    if: needs.changes.outputs.records == 'true'
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.records == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -230,7 +232,7 @@ jobs:
   cd-publish-sis:
     name: CD - Publish sis image
     needs: changes
-    if: needs.changes.outputs.sis == 'true'
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.sis == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
