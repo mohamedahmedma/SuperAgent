@@ -82,7 +82,7 @@ pull_images() {
   # Pull only what this host lacks. The release workflow normally delivers every image
   # beforehand (from the registry, or from the runner over SSH when this host's
   # registry connection keeps dropping), so this usually finds nothing to do.
-  local service key i missing=()
+  local service key missing=()
   for service in "${apps[@]}"; do
     key="${service^^}_IMAGE_TAG"
     docker image inspect "$image_prefix/$service:${candidate_values[$key]}" >/dev/null 2>&1 \
@@ -92,12 +92,12 @@ pull_images() {
     echo 'Every release image is already on this host'
     return 0
   fi
-  for i in 1 2 3; do
-    "${compose[@]}" pull "${missing[@]}" && return 0
-    echo "Image pull failed (attempt $i of 3); retrying" >&2
-    sleep $((i * 10))
+  local images=()
+  for service in "${missing[@]}"; do
+    key="${service^^}_IMAGE_TAG"
+    images+=("$image_prefix/$service:${candidate_values[$key]}")
   done
-  return 1
+  bash deploy/scripts/pull-images.sh "${images[@]}"
 }
 attempt() {
   pull_images || return 1
