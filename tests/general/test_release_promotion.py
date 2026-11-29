@@ -22,6 +22,13 @@ def load_script(name):
 
 manifest = load_script("release-manifest")
 approvals = load_script("approval-policy")
+_spec = importlib.util.spec_from_file_location(
+    "ci_passed_on_pr", ROOT / ".github/scripts/ci-passed-on-pr.py"
+)
+skip_ci = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(skip_ci)
+REPO = "mohamedahmedma/SuperAgent"
+HEAD = "c" * 40
 PREFIX = "ghcr.io/mohamedahmedma/superagent"
 OLD = "a" * 40
 NEW = "b" * 40
@@ -177,6 +184,15 @@ class PromotionGraphTests(unittest.TestCase):
         self.assertNotIn("with", jobs["deploy"])
         self.assertEqual(jobs["mark-deployed"]["needs"], "deploy")
 
+    def test_ci_runs_unless_the_pr_already_passed_it(self):
+        jobs = yaml.load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+        )["jobs"]
+        self.assertEqual(jobs["ci"]["needs"], "verify")
+        self.assertEqual(jobs["ci"]["if"], "needs.verify.outputs.verified != 'true'")
+        self.assertIn("needs.ci.result == 'success'", jobs["changes"]["if"])
+        self.assertIn("needs.changes.outputs.deploy == 'true'", jobs["deploy"]["if"])
+
     def test_original_granular_cd_jobs_and_stages_remain(self):
         jobs = yaml.load(
             (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
@@ -203,6 +219,47 @@ class PromotionGraphTests(unittest.TestCase):
             step for step in job["steps"] if step.get("uses") == "actions/download-artifact@v4"
         )
         self.assertEqual(artifact["with"]["name"], "release-manifest-${{ github.sha }}")
+
+
+class SkipCiOnMergeTests(unittest.TestCase):
+    """CI is skipped after a merge only when the PR's CI tested exactly this tree."""
+
+    def answers(self, *, pr=f"7 {HEAD}", passed="1", status="ahead", trees=("t1", "t1")):
+        def gh(path, jq):
+            if path.endswith("/pulls"):
+                return pr
+            if "/actions/workflows/ci.yml/runs" in path:
+                return passed
+            if "/compare/" in path:
+                return status
+            if path.endswith(NEW):
+                return trees[0]
+            return trees[1]
+
+        return gh
+
+    def decide(self, event="push", **answers):
+        with patch.object(skip_ci, "gh", side_effect=self.answers(**answers)):
+            return skip_ci.decide(REPO, NEW, OLD, event)
+
+    def test_up_to_date_pr_with_green_ci_skips(self):
+        self.assertEqual(self.decide()[0], True)
+        self.assertEqual(self.decide(status="identical")[0], True)
+
+    def test_every_other_case_runs_ci(self):
+        for case in (
+            {"event": "workflow_dispatch"},
+            {"pr": ""},
+            {"pr": "null null"},
+            {"passed": "0"},
+            {"passed": ""},
+            {"status": "diverged"},
+            {"status": "behind"},
+            {"trees": ("t1", "t2")},
+            {"trees": ("", "")},
+        ):
+            with self.subTest(case=case):
+                self.assertFalse(self.decide(**case)[0])
 
 
 if __name__ == "__main__":

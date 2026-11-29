@@ -146,6 +146,16 @@ The original workflow layout is retained: CI, changed-service detection/CD,
 deployment, and recording the successful production release. Push `main` to prepare
 one candidate; `develop` runs standalone CI as before. A manual release must use `main`.
 
+**CI runs once per change.** It runs on the pull request; after the merge, Stage 1
+only confirms that the PR's CI passed on exactly the merged tree (the PR was up to date
+with `main`) and skips the re-run. A PR that was behind `main`, a direct push or a
+manual run gets the full CI. Keep PRs up to date (*Update branch*) to get the skip.
+
+**Only what ships is rebuilt or deployed.** Stage 2 diffs against the last successful
+production deploy: `src/<service>/` rebuilds that image, `deploy/` or
+`docker-compose*.yml` redeploys without new images, and tests, docs or workflow edits
+end the run green with no deploy and no approval request.
+
 Deployment on GitHub has **one gate: Production approval**. After CI passes and the
 changed images are published, the run pauses at *Stage 3 - Deploy production* until a
 reviewer of the `Production` GitHub environment approves it (GitHub notifies the

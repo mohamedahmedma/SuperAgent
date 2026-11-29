@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's older, now-pointless CI run. Pipeline (push to
+# main) runs are never cancelled: they are part of a release.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # A post-merge run starts on `main`, where a pull-request cache is not guaranteed to be
 # available. Several backend jobs can therefore download the same large ML dependency set at
 # once. Give slow PyPI responses enough time to make progress, retry transient failures, and
@@ -103,7 +109,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: uv sync --locked --dev
-      - run: uv run --no-sync pytest -q tests/general
+      - run: uv run --no-sync pytest -q -n auto tests/general
 
   backend-tests-identity:
     name: CI - Backend tests (identity)
@@ -139,7 +145,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: uv sync --locked --dev
-      - run: uv run --no-sync pytest -q tests/sis
+      - run: uv run --no-sync pytest -q -n auto tests/sis
 
   backend-tests-schoolauth:
     name: CI - Backend tests (schoolauth)
