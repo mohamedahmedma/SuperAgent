@@ -11,6 +11,8 @@ jobs:
   deploy:
     name: Deploy production
     runs-on: ubuntu-latest
+    # A silent hang must end as a failure (and a rollback), not sit for GitHub's 6 hours.
+    timeout-minutes: 45
     environment:
       name: Production
       url: https://superagent.aurexis.cc
@@ -54,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y sshpass
+          sudo apt-get install -y sshpass pv zstd
           install -m 700 -d ~/.ssh
           if [ -n "$SSH_KNOWN_HOSTS" ]; then
             printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
@@ -107,7 +109,8 @@ jobs:
               echo "Already on the server: $image"
               continue
             fi
-            if remote "docker pull -q '$image'" </dev/null; then
+            # Bounded: a pull whose connection keeps resetting must not stall the release.
+            if remote "timeout 300 docker pull -q '$image'" </dev/null; then
               echo "Pulled by the server: $image"
               continue
             fi
@@ -120,7 +123,24 @@ jobs:
               logged_in=true
             fi
             docker pull -q "$image"
-            docker save "$image" | gzip -1 | remote 'gunzip | docker load'
+            # zstd compresses this image far better than gzip at the same speed, and the
+            # bottleneck is the link to the server. pv prints the bytes sent every 30s.
+            size="$(docker image inspect -f '{{.Size}}' "$image")"
+            echo "Sending $service ($((size / 1048576)) MB uncompressed)"
+            if remote 'command -v zstd' >/dev/null </dev/null; then
+              pack='zstd -T0 -3 -q'; unpack='zstd -d -q'
+            else
+              pack='gzip -1'; unpack='gunzip'
+            fi
+            docker save "$image" | $pack | pv -f -n -b -i 30 2>progress.log \
+              | remote "$unpack | docker load" &
+            sender=$!
+            while kill -0 "$sender" 2>/dev/null; do
+              sleep 30
+              sent="$(tail -n 1 progress.log 2>/dev/null || echo 0)"
+              echo "  sent $(( ${sent:-0} / 1048576 )) MB (compressed) so far"
+            done
+            wait "$sender"
             remote "docker image inspect '$image' >/dev/null"
           done 3< candidate-image-tags.env
       - name: Release and restore previous images on failure
