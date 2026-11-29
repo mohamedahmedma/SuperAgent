@@ -40,11 +40,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
-      - name: Verify all three environments retain Production approval rules
+      - name: Verify the Production environment still requires approval
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::A promotion release must use main'; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::A release must use main'; exit 1; }
           python3 deploy/scripts/approval-policy.py --repo "$GITHUB_REPOSITORY"
       - id: detect
         env:
@@ -272,33 +272,13 @@ jobs:
       - run: echo "All release images for ${{ github.sha }} were published successfully."
 
 
-  deploy-development:
-    name: Stage 3 - Deploy development (approval required)
+  deploy:
+    name: Stage 3 - Deploy production (approval required)
     needs: [changes, cd-release-ready]
+    # The only approval gate: the run waits here until a Production reviewer approves.
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success' && needs.cd-release-ready.result == 'success' }}
     uses: ./.github/workflows/deploy-environment.yml
-    with:
-      environment: dev
-    secrets: inherit
-
-  deploy-test:
-    name: Stage 3 - Deploy test (approval required)
-    needs: deploy-development
-    # Success makes this exact release AVAILABLE for the tester to approve and pull.
-    if: ${{ !cancelled() && needs.deploy-development.result == 'success' }}
-    uses: ./.github/workflows/deploy-environment.yml
-    with:
-      environment: test
-    secrets: inherit
-
-  deploy:
-    name: Stage 3 - Deploy production (approval required)
-    needs: deploy-test
-    if: ${{ !cancelled() && needs.deploy-test.result == 'success' }}
-    uses: ./.github/workflows/deploy-environment.yml
-    with:
-      environment: production
     secrets: inherit
 
   mark-deployed:

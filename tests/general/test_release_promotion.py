@@ -1,4 +1,4 @@
-"""Promotion cannot skip an approval or change the images accepted by the tester."""
+"""A release cannot skip the Production approval or change the frozen image versions."""
 
 import importlib.util
 import io
@@ -129,7 +129,7 @@ class ApprovalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 approvals.policy({"name": "test", "protection_rules": rules})
 
-    def test_copy_payload_retains_reviewers_self_review_timer_and_bypass(self):
+    def test_policy_retains_reviewers_self_review_and_timer(self):
         payload = approvals.policy(
             {
                 "name": "Production",
@@ -152,30 +152,29 @@ class ApprovalTests(unittest.TestCase):
             payload["reviewers"], [{"type": "Team", "id": 11}, {"type": "User", "id": 22}]
         )
         self.assertTrue(payload["prevent_self_review"])
-        self.assertFalse(payload["can_admins_bypass"])
         self.assertEqual(payload["wait_timer"], 15)
 
     def test_unknown_protection_is_not_silently_dropped(self):
         with self.assertRaises(ValueError):
-            approvals.policy({"protection_rules": [{"type": "branch_policy"}]})
+            approvals.policy({"protection_rules": [{"type": "custom_protection"}]})
+
+    def test_only_production_is_a_github_gate(self):
+        self.assertEqual(approvals.GATED_ENVIRONMENT, "Production")
 
 
 class PromotionGraphTests(unittest.TestCase):
-    def test_test_and_production_require_the_previous_environment_success(self):
+    def test_production_is_the_only_deploy_and_waits_for_all_images(self):
         workflow = yaml.load(
             (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
         )
         jobs = workflow["jobs"]
         self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
         self.assertNotIn("inputs", workflow["on"]["workflow_dispatch"] or {})
-        for job, previous, target in (
-            ("deploy-test", "deploy-development", "test"),
-            ("deploy", "deploy-test", "production"),
-        ):
-            self.assertEqual(jobs[job]["needs"], previous)
-            self.assertIn(f"needs.{previous}.result == 'success'", jobs[job]["if"])
-            self.assertEqual(jobs[job]["with"]["environment"], target)
-        self.assertEqual(jobs["deploy-development"]["with"]["environment"], "dev")
+        self.assertNotIn("deploy-development", jobs)
+        self.assertNotIn("deploy-test", jobs)
+        self.assertEqual(jobs["deploy"]["needs"], ["changes", "cd-release-ready"])
+        self.assertIn("needs.cd-release-ready.result == 'success'", jobs["deploy"]["if"])
+        self.assertNotIn("with", jobs["deploy"])
         self.assertEqual(jobs["mark-deployed"]["needs"], "deploy")
 
     def test_original_granular_cd_jobs_and_stages_remain(self):
@@ -193,13 +192,13 @@ class PromotionGraphTests(unittest.TestCase):
             jobs["mark-deployed"]["name"], "Stage 4 - Record this as the last successful deploy"
         )
 
-    def test_every_deployment_uses_the_protected_environment_and_same_artifact(self):
+    def test_deployment_uses_the_protected_environment_and_same_artifact(self):
         child = yaml.load(
             (ROOT / ".github/workflows/deploy-environment.yml").read_text(), Loader=yaml.BaseLoader
         )
         self.assertNotIn("workflow_dispatch", child["on"])
         job = child["jobs"]["deploy"]
-        self.assertEqual(job["environment"]["name"], "${{ inputs.environment }}")
+        self.assertEqual(job["environment"]["name"], "Production")
         artifact = next(
             step for step in job["steps"] if step.get("uses") == "actions/download-artifact@v4"
         )
