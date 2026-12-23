@@ -66,6 +66,15 @@ def status_error(status: int, error: dict, *, cls=None, request_id: str = "req_t
     return cls(f"Error code: {status} - {{'error': {error!r}}}", response=response, body=error)
 
 
+def text_status_error(status: int, text: str):
+    """A status error whose body is not JSON: the client keeps the raw text as both the
+    message and the body."""
+    request = httpx.Request("POST", URL)
+    response = httpx.Response(status, request=request, text=text)
+    cls = _STATUS_CLASSES.get(status, openai.APIStatusError)
+    return cls(text, response=response, body=text)
+
+
 def groq_json_failed(failed_generation: str):
     """Groq's HTTP 400 for a structured output it would not accept."""
     return status_error(

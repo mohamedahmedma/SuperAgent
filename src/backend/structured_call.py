@@ -155,6 +155,14 @@ _PROVIDER_KEYS = frozenset({"message", "code", "type", "param"})
 #: pathological error from costing more than the call it describes.
 _CHAIN_DEPTH = 5
 _NESTING_DEPTH = 3
+#: How deep an error body's own objects and lists are walked. Provider bodies are a few
+#: levels deep; the bound keeps a hostile one from costing a RecursionError.
+_BODY_DEPTH = 32
+
+#: What decoding text that only LOOKS like JSON can raise. A generation nested deeper than
+#: the interpreter can recurse ('{"a":' a few thousand times) makes the decoder raise
+#: RecursionError, not ValueError — and reading a failure must never be what fails.
+_UNDECODABLE = (ValueError, RecursionError)
 
 
 @dataclass(frozen=True)
@@ -331,27 +339,29 @@ class ProviderFailure:
 
     @classmethod
     def _strings(
-        cls, value: Any, depth: int = 0, *, skip: frozenset = _PROVIDER_KEYS
+        cls, value: Any, depth: int = 0, *, skip: frozenset = _PROVIDER_KEYS, level: int = 0
     ) -> Iterator[str]:
         """Every string in an error body except the fields named in `skip` — by default
         the provider's own — and, where a string is itself JSON (a gateway relaying its
         upstream's error body), the strings inside it too."""
+        if level > _BODY_DEPTH:
+            return
         if isinstance(value, dict):
             for key, item in value.items():
                 if key in skip and isinstance(item, str):
                     continue
-                yield from cls._strings(item, depth, skip=skip)
+                yield from cls._strings(item, depth, skip=skip, level=level + 1)
         elif isinstance(value, list):
             for item in value:
-                yield from cls._strings(item, depth, skip=skip)
+                yield from cls._strings(item, depth, skip=skip, level=level + 1)
         elif isinstance(value, str) and value:
             yield value
             if depth < _NESTING_DEPTH and value.lstrip()[:1] in ("{", "["):
                 try:
                     nested = json.loads(value)
-                except ValueError:
+                except _UNDECODABLE:
                     return
-                yield from cls._strings(nested, depth + 1, skip=skip)
+                yield from cls._strings(nested, depth + 1, skip=skip, level=level + 1)
 
     @staticmethod
     def _chain(error: BaseException) -> Tuple[BaseException, ...]:
@@ -430,7 +440,7 @@ class RejectedOutputReader(Generic[SchemaT]):
         while position >= 0 and tried < self._MAX_STARTS:
             try:
                 value, _end = decoder.raw_decode(body, position)
-            except ValueError:
+            except _UNDECODABLE:
                 pass
             else:
                 yield "embedded", value
@@ -454,7 +464,7 @@ class RejectedOutputReader(Generic[SchemaT]):
     def _loads(text: str) -> Any:
         try:
             return json.loads(text)
-        except ValueError:
+        except _UNDECODABLE:
             return None
 
 

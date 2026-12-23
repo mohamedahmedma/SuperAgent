@@ -31,9 +31,11 @@ now pins: no chunk larger than the evidence window, therefore no grading prompt 
 than `top_k` times it, whatever the corpus contains.
 """
 
+import json
 import unittest
 from unittest.mock import patch
 
+import httpx
 import openai
 
 from backend.agent.rag.evidence import AssessmentContext, Certainty, build_ladder
@@ -42,11 +44,13 @@ from backend.agent.rag.pipeline import EvidenceGrade, LLMGraderAssessor
 from backend.agent.rag.policy import decide_route
 from backend.agent.rag.utils import EVIDENCE_WINDOW_CHARS, _parent_window
 from backend.indexing.document_loader import DocumentLoader
-from backend.llm_models import GRADE_RETRY_MAX_TOKENS
+from backend.llm_models import GRADE_RETRY_MAX_TOKENS, ChatModelFactory
 from backend.profiles import get_profile
 from tests.general.provider_failure_support import (
     GROQ_CUT_OFF,
+    GROQ_JSON_FAILED_MESSAGE,
     LIVE_FAILED_GENERATION,
+    completion,
     groq_json_failed,
     length_error,
     status_error,
@@ -320,6 +324,224 @@ class AGradeTheProviderRefusedIsReadNotLost(unittest.TestCase):
         A provider that refuses the request leaves no grade, and the turn stays honest."""
         refused = status_error(401, {"message": "Invalid API Key", "code": "invalid_api_key"})
         self.assertEqual("retrieval_error", self._route(_Grader(raises=refused)))
+
+    def test_without_a_grader_model_nothing_is_called(self):
+        retry = _Grader(grade=_GRADE)
+        with _grading_models(None, retry), self.assertRaises(RuntimeError):
+            LLMGraderAssessor().assess(self._context())
+        self.assertEqual(0, retry.calls)
+
+    def test_the_trace_says_the_grade_was_recovered_however_long_its_reason(self):
+        """`evidence_reason` is cut at 400 characters, after the cheaper rungs have
+        added theirs. How the grade was obtained must survive the cut; the grader's
+        free text is what gets cut."""
+        grade = json.loads(LIVE_FAILED_GENERATION + "}")
+        grade["reason"] = "The fee table lists every term. " * 40
+        generation = json.dumps(grade, ensure_ascii=False, separators=(",", ":"))[:-1]
+
+        config = get_profile().rag
+        with _grading_models(_Grader(raises=groq_json_failed(generation)), _Grader(grade=_GRADE)):
+            report = build_ladder(config, extra=[LLMGraderAssessor()]).run(self._context())
+
+        trace = report.as_trace()
+        self.assertEqual(400, len(trace["evidence_reason"]))
+        self.assertIn(
+            "evidence grading recovered from a malformed response (closing brace restored)",
+            trace["evidence_reason"],
+        )
+        self.assertEqual(
+            ("high", [1, 3]), (trace["evidence_certainty"], trace["evidence_supported_chunks"])
+        )
+
+    def test_chunks_the_grade_cites_that_were_never_shown_are_ignored(self):
+        grade = json.loads(LIVE_FAILED_GENERATION + "}")
+        grade["supporting_chunks"] = [0, 2, 7]
+        generation = json.dumps(grade, ensure_ascii=False)[:-1]
+        with _grading_models(_Grader(raises=groq_json_failed(generation)), _Grader(grade=_GRADE)):
+            report = LLMGraderAssessor().assess(self._context())
+        self.assertEqual([2], report.supported_indices())
+
+    def test_a_recovered_clarification_keeps_the_question_it_asks(self):
+        grade = json.loads(LIVE_FAILED_GENERATION + "}")
+        grade.update(
+            route="clarify",
+            answerability="partial",
+            ambiguity="missing_slot",
+            missing_slots=["school year"],
+            hitl_prompt="أي سنة دراسية تقصد؟",
+            hitl_options=["2025-2026", "2026-2027"],
+        )
+        generation = json.dumps(grade, ensure_ascii=False)[:-1]
+        with _grading_models(_Grader(raises=groq_json_failed(generation)), _Grader(grade=_GRADE)):
+            report = LLMGraderAssessor().assess(self._context())
+        self.assertEqual(
+            ("clarify", "أي سنة دراسية تقصد؟", ["2025-2026", "2026-2027"], ["school year"]),
+            (report.preferred_route, report.hitl_prompt, report.hitl_options, report.missing_slots),
+        )
+
+    def test_the_retry_model_is_built_once_and_only_for_a_retry(self):
+        built = []
+
+        def _model(*, headroom: bool = False):
+            built.append(headroom)
+            return second if headroom else first
+
+        for outcome, expected in (
+            (groq_json_failed(LIVE_FAILED_GENERATION), [False]),
+            (groq_json_failed(GROQ_CUT_OFF), [False, True]),
+        ):
+            with self.subTest(expected=expected):
+                built.clear()
+                first, second = _Grader(raises=outcome), _Grader(grade=_GRADE)
+                with patch("backend.agent.rag.pipeline._get_grader_model", _model):
+                    LLMGraderAssessor().assess(self._context())
+                self.assertEqual(expected, built)
+
+
+class _Provider:
+    """An OpenAI-compatible endpoint that answers from a script, and keeps every request.
+
+    Standing behind the real `ChatModelFactory`, LangChain and the OpenAI client, so what
+    is asserted is what those turn a provider's bytes into — not an exception built by
+    hand in the shape someone believed they take.
+    """
+
+    def __init__(self, *responses: httpx.Response):
+        self._responses = list(responses)
+        self.requests: list = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(json.loads(request.content))
+        return self._responses.pop(0)
+
+    @staticmethod
+    def error(status: int, error: dict) -> httpx.Response:
+        # retry-after-ms keeps the client's own transport retry from sleeping in a test.
+        return httpx.Response(
+            status,
+            json={"error": error},
+            headers={"x-request-id": "req_live", "retry-after-ms": "1"},
+        )
+
+    @classmethod
+    def groq(cls, failed_generation: str) -> httpx.Response:
+        return cls.error(
+            400,
+            {
+                "message": GROQ_JSON_FAILED_MESSAGE,
+                "type": "invalid_request_error",
+                "code": "json_validate_failed",
+                "failed_generation": failed_generation,
+            },
+        )
+
+    @staticmethod
+    def completion(content: str, finish_reason: str = "stop") -> httpx.Response:
+        return httpx.Response(200, json=completion(content, finish_reason).model_dump())
+
+
+_WHOLE_GRADE = LIVE_FAILED_GENERATION + "}"
+
+
+class TheGraderThroughTheRealClient(unittest.TestCase):
+    """The production path end to end but for the network: the profile's sampling, the
+    factory's headroom variant, LangChain's structured output and the OpenAI client's own
+    parsing and retries, in front of a provider that answers as providers were seen to."""
+
+    def _assess(self, provider: _Provider, *, transport_retries: int = 0):
+        factory = ChatModelFactory(
+            environ={
+                "ARK_API_KEY": "test-key",
+                "BASE_URL": "https://provider.invalid/v1",
+                "GRADE_MODEL": "openai/gpt-oss-20b",
+            },
+            http_kwargs={
+                "http_client": httpx.Client(transport=httpx.MockTransport(provider)),
+                "max_retries": transport_retries,
+            },
+        )
+        context = AssessmentContext(
+            question="okay i wants to know the fee's of the school",
+            docs=_fee_docs(),
+            retrieval_meta={},
+            config=get_profile().rag,
+            constraints=[],
+        )
+        with patch("backend.agent.rag.pipeline._get_grader_model", factory.grader):
+            return LLMGraderAssessor().assess(context)
+
+    def test_the_request_asks_for_the_schema_strictly(self):
+        provider = _Provider(_Provider.completion(_WHOLE_GRADE))
+        report = self._assess(provider)
+
+        self.assertEqual([1, 3], report.supported_indices())
+        (request,) = provider.requests
+        response_format = request["response_format"]
+        self.assertEqual("json_schema", response_format["type"])
+        self.assertEqual("EvidenceGrade", response_format["json_schema"]["name"])
+        self.assertTrue(response_format["json_schema"]["strict"])
+
+    def test_the_live_failure_is_answered_from_one_request(self):
+        provider = _Provider(_Provider.groq(LIVE_FAILED_GENERATION))
+        report = self._assess(provider)
+
+        self.assertEqual(1, len(provider.requests))
+        self.assertEqual(("answer", [1, 3]), (report.preferred_route, report.supported_indices()))
+
+    def test_a_200_missing_its_brace_is_answered_from_one_request(self):
+        """A provider that does not validate sends the same text as a 200, and the
+        client's own parse fails on it instead."""
+        provider = _Provider(_Provider.completion(LIVE_FAILED_GENERATION))
+        report = self._assess(provider)
+
+        self.assertEqual(1, len(provider.requests))
+        self.assertEqual("answer", report.preferred_route)
+
+    def test_a_cut_off_is_asked_again_with_room_and_nothing_else_changed(self):
+        for name, cut_off in (
+            ("groq 400", _Provider.groq(GROQ_CUT_OFF)),
+            ("200 at length", _Provider.completion('{"relevance":"str', "length")),
+        ):
+            with self.subTest(name):
+                provider = _Provider(cut_off, _Provider.completion(_WHOLE_GRADE))
+                report = self._assess(provider)
+
+                first, second = provider.requests
+                self.assertEqual(GRADE_RETRY_MAX_TOKENS, second["max_completion_tokens"])
+                self.assertLess(first["max_completion_tokens"], GRADE_RETRY_MAX_TOKENS)
+                self.assertEqual("low", second["reasoning_effort"])
+                for same in ("messages", "response_format", "model"):
+                    self.assertEqual(first[same], second[same], same)
+                self.assertEqual(
+                    "evidence grading retried once after a truncated response", report.reasons[0]
+                )
+
+    def test_two_cut_offs_are_two_requests_and_the_providers_error(self):
+        provider = _Provider(_Provider.groq(GROQ_CUT_OFF), _Provider.groq(GROQ_CUT_OFF))
+        with self.assertRaises(openai.BadRequestError):
+            self._assess(provider)
+        self.assertEqual(2, len(provider.requests))
+
+    def test_transport_failures_are_retried_by_the_client_alone(self):
+        """With the client allowed one retry, a provider that keeps failing sees exactly
+        two requests: this layer adds none of its own on top."""
+        for name, status, error in (
+            ("rate limit", 429, {"message": "Rate limit reached", "code": "rate_limit_exceeded"}),
+            ("unavailable", 503, {"message": "Service unavailable", "code": None}),
+        ):
+            with self.subTest(name):
+                provider = _Provider(_Provider.error(status, error), _Provider.error(status, error))
+                with self.assertRaises(openai.APIStatusError):
+                    self._assess(provider, transport_retries=1)
+                self.assertEqual(2, len(provider.requests))
+
+    def test_a_request_the_provider_refuses_is_sent_once(self):
+        provider = _Provider(
+            _Provider.error(401, {"message": "Invalid API Key", "code": "invalid_api_key"})
+        )
+        with self.assertRaises(openai.AuthenticationError):
+            self._assess(provider, transport_retries=1)
+        self.assertEqual(1, len(provider.requests))
 
 
 if __name__ == "__main__":
