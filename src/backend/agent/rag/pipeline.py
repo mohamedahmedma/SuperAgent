@@ -47,6 +47,7 @@ from backend.agent.rag.utils import (
 from backend.agent.schemas.chat import HitlResumeState
 from backend.profiles import get_profile
 from backend.prompts import resolve as resolve_prompt
+from backend.structured_call import StructuredCall
 from backend.structured_output import StructuredOutput
 from backend.text_normalization import normalize_query
 
@@ -59,23 +60,12 @@ _RAG = _PROFILE.rag
 _COPY = _PROFILE.user_copy
 
 
-#: What a response cut off at the output ceiling raises. Imported defensively: the
-#: concrete class lives in the OpenAI client, which is a transitive dependency here, and
-#: a grading path that fails to IMPORT would be a worse outage than the one it handles.
-try:  # pragma: no cover - depends on the installed client
-    from openai import LengthFinishReasonError as _OpenAILengthError
-
-    _TRUNCATED_RESPONSE: tuple = (_OpenAILengthError,)
-except Exception:  # pragma: no cover - older or absent client
-    _TRUNCATED_RESPONSE = ()
-
-
 def _get_grader_model(*, headroom: bool = False):
     """The grading model, or the same model with room to finish.
 
     Two instances rather than one, because sampling is fixed when the model is built and
-    the retry has to change it. `headroom` is only ever reached from the truncation
-    handler in `LLMGraderAssessor.assess`.
+    the retry has to change it. `headroom` is only ever reached from the one retry
+    `LLMGraderAssessor` makes after a grade came back cut off or unusable.
 
     A function rather than a direct container call at each site: it is the seam the
     grading tests substitute, and it keeps "which model grades" one name in this module.
@@ -243,10 +233,32 @@ class LLMGraderAssessor:
     It is also asked to do double duty. Naming its supporting chunks costs a handful of
     output tokens on a call already being made, and it turns context trimming from a
     lexical guess into a consequence of the same judgement that approved the answer.
+
+    A grade that fails costs the whole turn: grading is the HIGH rung,
+    `evidence_required_certainty` is high, and a ladder that reaches no rung routes to
+    `retrieval_error` — the user is told the knowledge base is having a technical problem
+    while its answer sits in the chunks already retrieved. So the call goes through
+    `StructuredCall` (backend/structured_call.py), which reads every provider's failures
+    the same way: a grade the provider refused but the model finished writing — the live
+    case was Groq returning the whole grade minus its closing brace — is used as written;
+    a grade cut off or unusable is asked for ONCE more, with room rather than with
+    different instructions, because the prompt and the evidence are unchanged and the
+    grade that arrives is the grade the first call was making. Anything else, and a
+    second failure, falls through to the honest "try again".
     """
 
     name = "llm_grader"
     certainty = Certainty.HIGH
+
+    def __init__(self, call: Optional[StructuredCall] = None) -> None:
+        # The retry model is resolved through this module's `_get_grader_model` when it is
+        # needed and not before: a grade that arrives whole never builds it, and the seam
+        # the grading tests substitute reaches the retry as well as the first call.
+        self._call = call or StructuredCall(
+            EvidenceGrade,
+            purpose="evidence grading",
+            retry_model=lambda: _get_grader_model(headroom=True),
+        )
 
     def assess(self, ctx: AssessmentContext) -> Optional[EvidenceReport]:
         grader = _get_grader_model()
@@ -262,27 +274,8 @@ class LLMGraderAssessor:
             constraints=list(ctx.constraints),
         )
         messages = [{"role": "user", "content": prompt}]
-        try:
-            grade = grader.with_structured_output(EvidenceGrade).invoke(messages)
-        except _TRUNCATED_RESPONSE as exc:
-            # The call ended at `finish_reason: length`, so there is no JSON to parse and
-            # nothing partial worth keeping. Raising here costs the whole turn: grading is
-            # the HIGH rung, `evidence_required_certainty` is high, and a ladder that
-            # reaches no rung routes to `retrieval_error` — the user is told the knowledge
-            # base is having a technical problem while its answer sits in the chunks that
-            # were already retrieved.
-            #
-            # Retried ONCE, with room rather than with different instructions: the prompt
-            # and the evidence are unchanged, so a grade that arrives now is the grade the
-            # first call was in the middle of making. A second failure falls through, and
-            # the honest "try again" is then correct.
-            logger.warning(
-                "grading was cut off at the output ceiling; retrying with headroom (%s)", exc
-            )
-            spacious = _get_grader_model(headroom=True)
-            if spacious is None:
-                raise
-            grade = spacious.with_structured_output(EvidenceGrade).invoke(messages)
+        outcome = self._call.invoke(grader, messages)
+        grade = outcome.value
 
         total = len(ctx.docs)
         cited = {n for n in (grade.supporting_chunks or []) if 1 <= n <= total}
@@ -308,7 +301,9 @@ class LLMGraderAssessor:
             hitl_prompt=grade.hitl_prompt,
             hitl_options=list(grade.hitl_options),
             assessed_by=[self.name],
-            reasons=[grade.reason or f"grader routed to {grade.route}"],
+            # What the grade took comes FIRST: `evidence_reason` is cut at 400 characters,
+            # and the grader's own reason is the long, free-text one.
+            reasons=[*outcome.notes, grade.reason or f"grader routed to {grade.route}"],
         )
 
 

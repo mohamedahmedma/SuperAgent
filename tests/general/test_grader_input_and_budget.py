@@ -15,7 +15,12 @@ having emitted no JSON at all. Three things were true at once:
     so the ladder reaches nothing and the turn routes to `retrieval_error` — the user is
     told the knowledge base is broken while its answer sits in the retrieved chunks.
 
-The last two are unchanged and their guards are the last two classes here.
+The last two are unchanged and their guards are the last classes here. The retry they
+describe was itself blind until 2026-12-23: it waited for `LengthFinishReasonError`, the
+provider in use reports a cut-off as an HTTP 400 instead, and a live grade that was
+complete but for its closing brace became "the knowledge base has a technical problem".
+Those classes now raise the client's REAL exceptions, in the shapes providers send, so
+they cannot pass on a stand-in production never sees (backend/structured_call.py).
 
 The FIRST was fixed by showing the grader less than the answer model: prose cut to 1,200
 characters, a figure summarised to 500. That bounded the prompt and it hid the evidence —
@@ -29,13 +34,23 @@ than `top_k` times it, whatever the corpus contains.
 import unittest
 from unittest.mock import patch
 
-from backend.agent.rag.evidence import AssessmentContext, Certainty
+import openai
+
+from backend.agent.rag.evidence import AssessmentContext, Certainty, build_ladder
 from backend.agent.rag.evidence_view import format_docs
 from backend.agent.rag.pipeline import EvidenceGrade, LLMGraderAssessor
+from backend.agent.rag.policy import decide_route
 from backend.agent.rag.utils import EVIDENCE_WINDOW_CHARS, _parent_window
 from backend.indexing.document_loader import DocumentLoader
 from backend.llm_models import GRADE_RETRY_MAX_TOKENS
 from backend.profiles import get_profile
+from tests.general.provider_failure_support import (
+    GROQ_CUT_OFF,
+    LIVE_FAILED_GENERATION,
+    groq_json_failed,
+    length_error,
+    status_error,
+)
 
 
 def _figure_doc(rows: int = 300) -> dict:
@@ -156,11 +171,6 @@ class TheGradeCallIsGivenRoomToFinish(unittest.TestCase):
         self.assertEqual("low", get_profile().models.grade_reasoning_effort)
 
 
-class _Truncated(Exception):
-    """Stands in for `openai.LengthFinishReasonError`, which cannot be constructed
-    without a real completion object."""
-
-
 class _Grader:
     def __init__(self, raises=None, grade=None):
         self._raises = raises
@@ -187,19 +197,30 @@ _GRADE = EvidenceGrade(
 )
 
 
-class ATruncatedGradeIsRetriedNotSurrendered(unittest.TestCase):
-    def _assess(self, first, second):
-        def _model(*, headroom: bool = False):
-            return second if headroom else first
+def _fee_docs() -> list:
+    return [
+        {"filename": "kb.docx", "page_number": 1, "text": f"Tuition fees, part {i}"}
+        for i in range(1, 4)
+    ]
 
-        with (
-            patch("backend.agent.rag.pipeline._get_grader_model", _model),
-            patch("backend.agent.rag.pipeline._TRUNCATED_RESPONSE", (_Truncated,)),
-        ):
+
+def _grading_models(first, second):
+    """`_get_grader_model` as production calls it: the grader, or with `headroom` the
+    instance for the one retry."""
+
+    def _model(*, headroom: bool = False):
+        return second if headroom else first
+
+    return patch("backend.agent.rag.pipeline._get_grader_model", _model)
+
+
+class ATruncatedGradeIsRetriedNotSurrendered(unittest.TestCase):
+    def _assess(self, first, second, docs=None):
+        with _grading_models(first, second):
             return LLMGraderAssessor().assess(
                 AssessmentContext(
                     question="ايه لبس المدرسة؟",
-                    docs=[_figure_doc(rows=5)],
+                    docs=docs or [_figure_doc(rows=5)],
                     retrieval_meta={},
                     config=get_profile().rag,
                     constraints=[],
@@ -207,7 +228,7 @@ class ATruncatedGradeIsRetriedNotSurrendered(unittest.TestCase):
             )
 
     def test_the_second_attempt_produces_the_grade(self):
-        first = _Grader(raises=_Truncated("length"))
+        first = _Grader(raises=length_error())
         second = _Grader(grade=_GRADE)
         report = self._assess(first, second)
 
@@ -227,10 +248,78 @@ class ATruncatedGradeIsRetriedNotSurrendered(unittest.TestCase):
     def test_a_second_truncation_is_allowed_to_fail(self):
         """Retried once, with room rather than with different instructions. A second
         failure means the honest "try again" is the right answer."""
-        first = _Grader(raises=_Truncated("length"))
-        second = _Grader(raises=_Truncated("length again"))
-        with self.assertRaises(_Truncated):
+        first = _Grader(raises=length_error())
+        second = _Grader(raises=length_error())
+        with self.assertRaises(openai.LengthFinishReasonError):
             self._assess(first, second)
+
+    def test_a_provider_that_reports_the_cut_off_as_a_400_is_retried_too(self):
+        """Groq never sends `finish_reason: length` on a structured call; it answers 400
+        and says the limit was reached. The retry has to hear both."""
+        first = _Grader(raises=groq_json_failed(GROQ_CUT_OFF))
+        second = _Grader(grade=_GRADE)
+        report = self._assess(first, second)
+
+        self.assertEqual((1, 1), (first.calls, second.calls))
+        self.assertEqual(Certainty.HIGH, report.certainty)
+        self.assertEqual(
+            "evidence grading retried once after a truncated response", report.reasons[0]
+        )
+
+
+class AGradeTheProviderRefusedIsReadNotLost(unittest.TestCase):
+    """The turn of 2026-12-23. "okay i wants to know the fee's of the school": retrieval
+    found the fee tables, the grader wrote `answer, sufficient, chunks [1, 3]`, Groq
+    refused it for a missing closing brace — and the parent was told to try again."""
+
+    QUESTION = "okay i wants to know the fee's of the school"
+
+    def _context(self):
+        return AssessmentContext(
+            question=self.QUESTION,
+            docs=_fee_docs(),
+            retrieval_meta={},
+            config=get_profile().rag,
+            constraints=[],
+        )
+
+    def test_the_live_grade_is_used_without_a_second_call(self):
+        first = _Grader(raises=groq_json_failed(LIVE_FAILED_GENERATION))
+        second = _Grader(grade=_GRADE)
+        with _grading_models(first, second):
+            report = LLMGraderAssessor().assess(self._context())
+
+        self.assertEqual((1, 0), (first.calls, second.calls))
+        self.assertEqual(Certainty.HIGH, report.certainty)
+        self.assertEqual(
+            ("strong", "sufficient", "answer"),
+            (report.relevance, report.sufficiency, report.preferred_route),
+        )
+        self.assertEqual([1, 3], report.supported_indices())
+        self.assertTrue(
+            report.reasons[0].startswith("evidence grading recovered from a malformed response"),
+            report.reasons,
+        )
+
+    def _route(self, grader) -> str:
+        config = get_profile().rag
+        with _grading_models(grader, _Grader(grade=_GRADE)):
+            report = build_ladder(config, extra=[LLMGraderAssessor()]).run(self._context())
+        route, _reason = decide_route(
+            report, has_docs=True, rewrite_count=0, is_sub_agent=False, config=config
+        )
+        return route
+
+    def test_the_fee_turn_now_routes_to_answer_instead_of_try_again(self):
+        self.assertEqual(
+            "answer", self._route(_Grader(raises=groq_json_failed(LIVE_FAILED_GENERATION)))
+        )
+
+    def test_a_failure_nothing_can_fix_still_says_try_again(self):
+        """Recovering what the model wrote must not turn into answering without a grade.
+        A provider that refuses the request leaves no grade, and the turn stays honest."""
+        refused = status_error(401, {"message": "Invalid API Key", "code": "invalid_api_key"})
+        self.assertEqual("retrieval_error", self._route(_Grader(raises=refused)))
 
 
 if __name__ == "__main__":

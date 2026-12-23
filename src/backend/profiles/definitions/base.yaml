@@ -55,17 +55,21 @@ models:
   # to FLOOR it. Sending no ceiling does not mean "unlimited" — it means the provider's
   # own default applies, and on a reasoning model that default is easily spent on the
   # scratchpad alone, because reasoning is billed against the same completion budget as
-  # the answer and is produced first. The call then ends at `finish_reason: length`
-  # having emitted no JSON, which the client raises rather than returning: grading is the
-  # HIGH rung, so the turn routes to `retrieval_error` and the user is told the knowledge
-  # base is broken while its answer sits in the chunks already retrieved.
+  # the answer and is produced first. The call then ends having emitted no JSON, and
+  # however the provider reports that — a 200 at `finish_reason: length`, or a 400 saying
+  # the limit was reached — the grade is lost: grading is the HIGH rung, so the turn
+  # routes to `retrieval_error` and the user is told the knowledge base is broken while
+  # its answer sits in the chunks already retrieved.
   #
   # 1536 rather than a round number pulled upward: the grade itself is a handful of enums
   # and a short reason, under 200 tokens, and `low` effort on this model reasons in the
   # hundreds — so this clears both with room to spare and without quietly licensing a
-  # model to think for a page. `_GRADE_RETRY_MAX_TOKENS` doubles it for the one call that
-  # has already been cut off, which is the rare case and the only one worth paying more
-  # for. A deployment on a non-reasoning model can set GRADE_MAX_TOKENS back to 0.
+  # model to think for a page (measured 2026-12-23, gpt-oss-20b on Groq, eight fee
+  # chunks: 140-159 output tokens a grade, 22-43 of them reasoning).
+  # `GRADE_RETRY_MAX_TOKENS` (backend/llm_models.py) doubles it for the one retry
+  # backend/structured_call.py makes after a cut-off or unusable grade, which is the rare
+  # case and the only one worth paying more for. A deployment on a non-reasoning model
+  # can set GRADE_MAX_TOKENS back to 0.
   grade_max_tokens: 1536
 
 agent:
