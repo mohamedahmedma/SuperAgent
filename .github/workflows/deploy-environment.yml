@@ -37,8 +37,8 @@ jobs:
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
       SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
-      # Each estate's .env is bootstrapped once from its own secret. An estate added to
-      # environments.json needs its <NAME>_ENV_FILE mapped here too.
+      # An empty estate's .env is created once: from its own secret if it has one; dev and
+      # qc otherwise copy production's. A new estate's <NAME>_ENV_FILE is mapped here too.
       DEV_ENV_FILE: ${{ secrets.DEV_ENV_FILE }}
       QC_ENV_FILE: ${{ secrets.QC_ENV_FILE }}
       PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
@@ -77,18 +77,22 @@ jobs:
               *) echo "::error::$TARGET_ENVIRONMENT takes a release tag, not $GITHUB_REF"; exit 1 ;;
             esac
           fi
-          value() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$profile"; }
+          value() { sed -n "s/^$1='\(.*\)'\$/\1/p" "${2:-$profile}"; }
           deploy_path="$(value DEPLOY_DIRECTORY)"
           stack="$(value STACK_NAME)"
           domain="$(value SUPERAGENT_DOMAIN)"
+          # Where production lives on the server: an empty dev or qc starts from its .env.
+          production_path="$(value DEPLOY_DIRECTORY deploy/environments/production.env)"
           [[ "$deploy_path" =~ ^/opt/superagent(-[a-z0-9-]+)?$ ]] || exit 1
+          [[ "$production_path" =~ ^/opt/superagent(-[a-z0-9-]+)?$ ]] || exit 1
           [[ "$stack" =~ ^superagent(-[a-z0-9-]+)?$ ]] || exit 1
           [ -n "$SSHPASS" ] || { echo '::error::DEPLOY_PASSWORD is missing'; exit 1; }
           case "$DEPLOY_PORT" in *[!0-9]*|'') exit 1 ;; esac
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || exit 1
           [[ "$DEPLOY_PUBLIC_IP" =~ ^[0-9.]+$ ]] || exit 1
           [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
-          printf 'DEPLOY_PATH=%s\nTARGET_STACK=%s\n' "$deploy_path" "$stack" >> "$GITHUB_ENV"
+          printf 'DEPLOY_PATH=%s\nTARGET_STACK=%s\nPRODUCTION_PATH=%s\n' \
+            "$deploy_path" "$stack" "$production_path" >> "$GITHUB_ENV"
           echo "url=https://$domain" >> "$GITHUB_OUTPUT"
           cp "$profile" .deployment.env
       - name: Install SSH client and trust server
@@ -115,7 +119,7 @@ jobs:
             ServerAliveInterval 30
           CONFIG
           chmod 600 ~/.ssh/config
-      - name: Copy topology and bootstrap separate credentials
+      - name: Copy topology and create the estate's .env if it has none
         shell: bash
         run: |
           set -euo pipefail
@@ -125,21 +129,29 @@ jobs:
           sshpass -e scp -P "$DEPLOY_PORT" -r deploy "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
           sshpass -e scp -P "$DEPLOY_PORT" candidate-image-tags.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.candidate-image-tags-$GITHUB_SHA"
           if ! remote "test -s '$DEPLOY_PATH/.env'"; then
-            # Only an empty estate is bootstrapped, and only from its own secret: never
-            # another estate's, so dev can never start from production's credentials.
+            # Created once; after that the file on the server is the truth. The estate's own
+            # secret wins. Without one, dev and qc start as a copy of production's .env, with
+            # the same keys and passwords (deploy/ENVIRONMENTS.md says what that shares).
             case "$TARGET_ENVIRONMENT" in
               production) secret=PROD_ENV_FILE ;;
               *) secret="$(printf '%s' "$TARGET_ENVIRONMENT" | tr '[:lower:]-' '[:upper:]_')_ENV_FILE" ;;
             esac
-            bootstrap="${!secret:-}"
-            [ -n "$bootstrap" ] || { echo "::error::$secret is missing; add it to the $TARGET_ENVIRONMENT environment's secrets"; exit 1; }
-            {
-              printf '%s\n' "$bootstrap"
-              # A dev or qc .env names its own stack; release-environment.sh says why.
-              if [ "$TARGET_ENVIRONMENT" != production ] && ! grep -q '^STACK_NAME=' <<< "$bootstrap"; then
-                printf 'STACK_NAME=%s\n' "$TARGET_STACK"
-              fi
-            } | remote "umask 077; cat > '$DEPLOY_PATH/.env.bootstrap'; test -s '$DEPLOY_PATH/.env.bootstrap'; mv '$DEPLOY_PATH/.env.bootstrap' '$DEPLOY_PATH/.env'"
+            staged="$DEPLOY_PATH/.env.bootstrap"
+            if [ -n "${!secret:-}" ]; then
+              printf '%s\n' "${!secret}" | remote "umask 077; cat > '$staged'"
+            elif [ "$TARGET_ENVIRONMENT" != production ] && remote "test -s '$PRODUCTION_PATH/.env'"; then
+              echo "No $secret secret: $TARGET_ENVIRONMENT starts as a copy of production's .env"
+              remote "umask 077; cp '$PRODUCTION_PATH/.env' '$staged'"
+            else
+              echo "::error::$secret is missing; add it to the $TARGET_ENVIRONMENT environment's secrets"
+              exit 1
+            fi
+            # dev and qc name their own stack, whatever the source said: without it, a plain
+            # `docker compose` in their directory manages production's containers.
+            if [ "$TARGET_ENVIRONMENT" != production ]; then
+              remote "sed -i '/^STACK_NAME=/d' '$staged' && printf '\nSTACK_NAME=%s\n' '$TARGET_STACK' >> '$staged'"
+            fi
+            remote "test -s '$staged' && mv '$staged' '$DEPLOY_PATH/.env'"
           fi
           # Preserve the operator-validated environment file on later releases.
           remote "chmod 600 '$DEPLOY_PATH/.env'"

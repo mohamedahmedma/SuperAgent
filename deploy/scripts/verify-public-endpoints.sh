@@ -24,6 +24,7 @@ else
     printf 'OK https://%s/ is marked noindex\n' "$host"
   done
   # Every estate mints tokens with the same issuer and audience, so one signed with
-  # production's key is a production token, whichever estate issued it.
+  # production's key is a production token, whichever estate issued it. Shared on purpose
+  # for now, so this warns; it fails only an estate that publishes no key.
   python3 "$(dirname "${BASH_SOURCE[0]}")/check-signing-key.py" --environment "$DEPLOY_ENVIRONMENT"
 fi

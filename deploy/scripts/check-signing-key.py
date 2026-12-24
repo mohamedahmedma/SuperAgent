@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Refuse a dev or qc estate that signs its tokens with production's key.
+"""Say, on every dev and qc release, whether that estate signs with production's key.
 
 Every estate's identity mints tokens with the same issuer and audience (the `schoolauth`
-defaults), so a token is accepted wherever its signing key is trusted. A dev or qc `.env`
-started as a copy of production's keeps `IDENTITY_PRIVATE_KEY_PEM`, and then every token
-that estate signs, for whatever user and role it names, is a production token too.
+defaults), so a token is accepted wherever its signing key is trusted. dev and qc start as
+a copy of production's `.env`, `IDENTITY_PRIVATE_KEY_PEM` included, so for now every token
+they sign, for whatever user and role it names, is a production token too. That is chosen
+for this phase of the project (deploy/ENVIRONMENTS.md); this keeps it visible as a warning
+until an estate gets a key of its own. An estate that publishes no key at all still fails.
 
 Each estate publishes its public keys at `/.well-known/jwks.json` on its SuperAgent host,
 and a key id is derived from the public key, so this compares them from outside, wherever
@@ -67,13 +69,13 @@ def check(environment: str, fetch=key_ids) -> str:
         return f"::warning::{environment}'s signing key was not compared with production's: {error}"
     shared = own & production
     if shared:
-        raise ValueError(
-            f"{environment} signs tokens with production's key ({', '.join(sorted(shared))}), "
-            f"so production accepts every token {environment} issues. Delete "
+        return (
+            f"::warning::{environment} signs tokens with production's key "
+            f"({', '.join(sorted(shared))}), so production accepts every token {environment} "
+            "issues. Shared on purpose for now; to separate them, delete "
             f"IDENTITY_PRIVATE_KEY_PEM and IDENTITY_PRIVATE_KEY_FILE from {environment}'s .env "
-            "(identity then creates a key of its own) or set a new key, run "
-            "`bash deploy/scripts/apply-env.sh identity` in the estate's directory, and re-run "
-            "this deploy."
+            "(identity then creates a key of its own) and run "
+            "`bash deploy/scripts/apply-env.sh identity` in the estate's directory."
         )
     return f"OK {environment} signs with its own key"
 

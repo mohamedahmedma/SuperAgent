@@ -66,8 +66,9 @@ schema change.
   release tag. The manifest must come from a successful Release pipeline run on `main`.
 - **Isolation.** Each estate has its own directory, compose project, containers, networks,
   volumes (database, vectors, files), loopback ports and `.env`. CI checks the resolved
-  compose files of all three (`check-environment-isolation.py`). dev and qc must sign
-  tokens with keys of their own, or their deploy fails (`check-signing-key.py`).
+  compose files of all three (`check-environment-isolation.py`). For now dev and qc share
+  production's keys and passwords (see *Each estate's `.env`*), and every dev and qc deploy
+  warns that they sign with production's key (`check-signing-key.py`).
 - **Every deploy proves itself.** Each service's running image must match the manifest,
   health and readiness must pass locally, and the public URLs must answer from outside the
   server. dev and qc must also be served by their own vhost (it sends `X-Robots-Tag`). A
@@ -95,8 +96,8 @@ The old hash-named records (`dev-…-b43d422afead4b89c57c5034`,
 
 | Environment | Required reviewers | Deployment branches and tags | Secret |
 | --- | --- | --- | --- |
-| `dev` | none | *Selected*: branch `main` | `DEV_ENV_FILE` |
-| `qc` | the QC people; leave *Prevent self-review* off so they can approve their own runs | *Selected*: branch `main`, tag `release-*` | `QC_ENV_FILE` |
+| `dev` | none | *Selected*: branch `main` | `DEV_ENV_FILE`, optional (see 3) |
+| `qc` | the QC people; leave *Prevent self-review* off so they can approve their own runs | *Selected*: branch `main`, tag `release-*` | `QC_ENV_FILE`, optional (see 3) |
 | `Production` (exists) | keep its reviewers | *Selected*: branch `main`, tag `release-*` | `PROD_ENV_FILE` (exists) |
 
 - Starting *Run workflow* needs **Write** access to the repository; approving needs Read.
@@ -104,41 +105,45 @@ The old hash-named records (`dev-…-b43d422afead4b89c57c5034`,
   rules* if not even an administrator may deploy there without a reviewer.
 - `main` stays allowed on qc and Production only so the *Seed Arabic showcase* workflow can
   reach them. Deploys there come only from release tags, and the workflows check it.
-- Put `DEPLOY_PASSWORD` and `DEPLOY_KNOWN_HOSTS` in each of the three environments'
-  secrets, and delete any repository-level copy. A repository secret is readable by any
-  workflow that anyone with Write access pushes on any branch, and this password opens the
-  server that runs all three estates: left there, it is a way around the QC gate. An
-  environment secret reaches only a job that its environment let through: dev's from
-  `main`, qc's and Production's once a reviewer approves. `LETSENCRYPT_EMAIL` can be in
-  either place. If `DEPLOY_HOST`, `DEPLOY_PORT` or `DEPLOY_USER` are variables of
-  Production only, add them to dev and qc too.
+- `DEPLOY_PASSWORD`, `DEPLOY_KNOWN_HOSTS` and `LETSENCRYPT_EMAIL` must reach dev and qc
+  too. As repository secrets they already do; a secret of the Production environment only
+  must be added to dev and qc as well. The same goes for the `DEPLOY_HOST`, `DEPLOY_PORT`
+  and `DEPLOY_USER` variables.
+- Later, for a QC gate that nobody can go around, keep `DEPLOY_PASSWORD` only in the three
+  environments. A repository secret is readable by any workflow that anyone with Write
+  access pushes on any branch, and this password opens the server all three estates run on.
 
 ### 3. Each estate's `.env`
 
-`DEV_ENV_FILE` and `QC_ENV_FILE` hold that estate's whole `.env`. It is written once, when
-`/opt/superagent-<env>/.env` does not exist yet; after that, the file on the server is the
-truth, exactly as for production. Start from production's `.env`, then change:
+An estate's `.env` is created once, by its first deploy, at `/opt/superagent-<env>/.env`.
+After that, the file on the server is the truth, exactly as for production, and changes
+go through `apply-env.sh`.
 
-- **Delete `IDENTITY_PRIVATE_KEY_PEM` and `IDENTITY_PRIVATE_KEY_FILE`.** Every estate signs
-  tokens with the same issuer and audience, so a token signed with production's key is
-  accepted by production, for whatever user and role it names. Without either setting,
-  identity creates the estate's own key in its own volume. Every dev and qc deploy checks
-  this and fails if the estate publishes one of production's keys.
-- `POSTGRES_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `LOCAL_SERVICE_KEY` and
-  `IDENTITY_BOOTSTRAP_ADMIN_*`: new values for each estate.
-- `STACK_NAME=superagent-dev` (or `superagent-qc`). It is added if missing, and every
-  release checks it is there: without it, a plain `docker compose` typed in that directory
-  falls back to production's project.
-- `LANGSMITH_PROJECT`: a name of its own, for example `superagent-rag-qc`, so traces stay
-  apart from production's.
-- WhatsApp sign-in: Meta delivers a number's messages to a single webhook, which is
-  production's. Leave `IDENTITY_WHATSAPP_*` empty in dev and qc, or give the estate its own
-  Meta test app pointed at `https://superagent.<env>.aurexis.cc/v1/auth/whatsapp/webhook`.
+**For now, dev and qc share production's keys and passwords**, to keep development simple.
+Their first deploy copies production's `.env` on the server and changes only `STACK_NAME`,
+to `superagent-dev` or `superagent-qc`. Every release checks that line: without it, a plain
+`docker compose` typed in their directory manages production's containers. Each estate
+still has its own databases, files and containers. Sharing the file means:
 
-`CORS_ALLOW_ORIGINS` and the host ports come from the estate's profile and need no entry.
-Provider keys (LLM, embeddings, search) can be shared, but a shared key shares its rate
-limit: a heavy test on qc can slow production's answers. Give qc keys of its own before
-load-testing it.
+- **Tokens.** Every estate signs with the same issuer, audience and key, so production
+  accepts a token issued by dev or qc, for the same user id and role. Every dev and qc
+  deploy repeats this as a warning (`check-signing-key.py`).
+- **WhatsApp sign-in** does not complete on dev or qc: Meta delivers the number's messages
+  to production's webhook only.
+- **LangSmith** traces from dev and qc land in production's project.
+- **Provider keys** (LLM, embeddings, search) share their rate limits: a heavy test on qc
+  can slow production's answers.
+
+To give an estate settings of its own: before its first deploy, add `DEV_ENV_FILE` or
+`QC_ENV_FILE` with its whole `.env`, which then wins over the copy; afterwards, edit the
+file on the server. For a signing key of its own, delete `IDENTITY_PRIVATE_KEY_PEM` and
+`IDENTITY_PRIVATE_KEY_FILE` (identity then creates one in the estate's own volume) and run
+`bash deploy/scripts/apply-env.sh identity` in the estate's directory. Give it its own
+`LANGSMITH_PROJECT` the same way, and for WhatsApp its own Meta test app pointed at
+`https://superagent.<env>.aurexis.cc/v1/auth/whatsapp/webhook`.
+
+`CORS_ALLOW_ORIGINS`, `SIS_CORS_ORIGINS` and the host ports come from the estate's profile,
+so production's values in the copy do not apply.
 
 ### 4. Server capacity
 

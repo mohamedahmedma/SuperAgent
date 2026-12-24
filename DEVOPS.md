@@ -20,12 +20,14 @@ Day-to-day URLs and the full command reference live in `PORTS_AND_COMMANDS.txt`.
 
 ## Required deployment configuration
 
-Each estate has its own GitHub environment (`dev`, `qc`, `Production`), its own bootstrap
-secret (`DEV_ENV_FILE`, `QC_ENV_FILE`, `PROD_ENV_FILE`) and its own `.env` on the server.
-The full table is in [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md).
+Each estate has its own GitHub environment (`dev`, `qc`, `Production`) and its own `.env`
+on the server. Production's was created from `PROD_ENV_FILE`. dev's and qc's are created
+by their first deploy as a copy of production's, with the same keys and passwords, unless
+`DEV_ENV_FILE` or `QC_ENV_FILE` is set. The full table is in
+[deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md).
 
-Each server `.env` is persistent: a bootstrap secret is used only when the file does not
-exist. No secret is committed, and deployments do not delete volumes.
+Each server `.env` is persistent: it is created only when it does not exist. No secret is
+committed, and deployments do not delete volumes.
 
 ## Changing `.env` on a live server
 
@@ -73,11 +75,13 @@ of that hash — so a new file sits unread behind containers Compose considers u
 
 ## When a release brings a NEW setting
 
-The server's `.env` is persistent state — `deploy.yml` writes it only to bootstrap an
-empty estate, and never again. That is deliberate (an operator-validated file must
+The server's `.env` is persistent state — the deploy writes it only to create an empty
+estate's file, and never again. That is deliberate (an operator-validated file must
 survive a release), and it has a consequence worth stating: **a feature whose setting is
 absent from the live `.env` ships disabled, and the release still reports success.**
-Nothing in the pipeline compares `.env` against what the new code reads.
+Nothing in the pipeline compares `.env` against what the new code reads. With three
+estates, a new setting goes into three files: dev's and qc's started as copies of
+production's and do not follow its later edits.
 
 So when a release adds a setting, it has to be added to `/opt/superagent/.env` by hand:
 
@@ -251,9 +255,9 @@ every service that reads it is recreated; whether or not it has, any service tha
 running is started. The health gate runs after that, so a release counts as healthy
 only with the `.env` actually applied — a bad value fails the release instead of
 surfacing after a green run. The file that is applied is the estate's own `.env`
-(`/opt/superagent/.env` for production). The pipeline never overwrites it from the
-estate's bootstrap secret (`PROD_ENV_FILE`, `QC_ENV_FILE`, `DEV_ENV_FILE`), which is
-used only to create the file when it is missing.
+(`/opt/superagent/.env` for production). The pipeline never overwrites it: its source
+(`PROD_ENV_FILE` for production; for dev and qc their own secret, or else a copy of
+production's file) is used only to create it when it is missing.
 
 A release counts as healthy only when the backend `/health` endpoint and the frontend
 both answer within 300 seconds — the timeout covers Milvus's slow cold start. If that

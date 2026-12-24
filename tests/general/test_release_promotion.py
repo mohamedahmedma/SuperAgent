@@ -374,12 +374,29 @@ class PromotionWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(artifact["with"]["name"], "release-manifest-${{ github.sha }}")
 
-    def test_every_estate_bootstraps_from_its_own_secret(self):
+    def test_every_estate_can_bootstrap_from_its_own_secret(self):
         env = workflow("deploy-environment.yml")["jobs"]["deploy"]["env"]
         for estate in approvals.lifecycle():
             name = "PROD_ENV_FILE" if estate == "production" else f"{estate.upper()}_ENV_FILE"
             with self.subTest(estate=estate):
                 self.assertEqual(env.get(name), f"${{{{ secrets.{name} }}}}")
+
+    def test_dev_and_qc_otherwise_start_as_a_copy_of_production(self):
+        steps = workflow("deploy-environment.yml")["jobs"]["deploy"]["steps"]
+        script = next(step["run"] for step in steps if ".env" in step.get("name", ""))
+        own, copy, fail = (
+            script.index('if [ -n "${!secret:-}" ]'),
+            script.index("cp '$PRODUCTION_PATH/.env'"),
+            script.index("::error::$secret is missing"),
+        )
+        # Its own secret first, then production's file, and nothing else.
+        self.assertLess(own, copy)
+        self.assertLess(copy, fail)
+        # Never for production itself, and dev and qc always get their own stack name.
+        self.assertIn('elif [ "$TARGET_ENVIRONMENT" != production ]', script[own:copy])
+        self.assertIn("sed -i '/^STACK_NAME=/d'", script[fail:])
+        # Created only when the estate has none: a later release never replaces it.
+        self.assertTrue(script.index("if ! remote \"test -s '$DEPLOY_PATH/.env'\"") < own)
 
 
 class TopologyTests(unittest.TestCase):
@@ -424,7 +441,7 @@ class TopologyTests(unittest.TestCase):
 
 
 class SigningKeyTests(unittest.TestCase):
-    """dev and qc must never sign tokens that production accepts."""
+    """A dev or qc estate that signs with production's key is reported on every release."""
 
     DEV = "superagent.dev.aurexis.cc"
     PRODUCTION = "superagent.aurexis.cc"
@@ -441,11 +458,13 @@ class SigningKeyTests(unittest.TestCase):
         fetch = self.published({self.DEV: {"dev1"}, self.PRODUCTION: {"prod1"}})
         self.assertEqual(signing.check("dev", fetch), "OK dev signs with its own key")
 
-    def test_an_estate_signing_with_productions_key_fails(self):
-        # Production mid-rotation publishes two keys; sharing either one is enough.
+    def test_an_estate_signing_with_productions_key_is_warned_about(self):
+        # Shared on purpose for now, so a warning, not a failure. Production mid-rotation
+        # publishes two keys; sharing either one is enough.
         fetch = self.published({self.DEV: {"prod1"}, self.PRODUCTION: {"prod0", "prod1"}})
-        with self.assertRaisesRegex(ValueError, "IDENTITY_PRIVATE_KEY_PEM"):
-            signing.check("dev", fetch)
+        message = signing.check("dev", fetch)
+        self.assertTrue(message.startswith("::warning::dev signs tokens with production's key"))
+        self.assertIn("IDENTITY_PRIVATE_KEY_PEM", message)
 
     def test_an_estate_must_publish_a_key(self):
         for keys in (set(), RuntimeError("did not answer")):
@@ -456,7 +475,7 @@ class SigningKeyTests(unittest.TestCase):
 
     def test_production_being_down_does_not_fail_dev(self):
         fetch = self.published({self.DEV: {"dev1"}, self.PRODUCTION: RuntimeError("down")})
-        self.assertTrue(signing.check("dev", fetch).startswith("::warning::"))
+        self.assertTrue(signing.check("dev", fetch).startswith("::warning::dev's signing key"))
 
     def test_production_is_not_compared_with_itself(self):
         with self.assertRaises(ValueError):
