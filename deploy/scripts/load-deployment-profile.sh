@@ -8,11 +8,17 @@ if [ -f "$PROFILE_ROOT/.deployment.env" ]; then
   set +a
 fi
 DEPLOY_ENVIRONMENT="${DEPLOY_ENVIRONMENT:-production}"
-case "$DEPLOY_ENVIRONMENT" in
-  dev|test) expected_stack="superagent-$DEPLOY_ENVIRONMENT" ;;
-  production) expected_stack=superagent ;;
-  *) echo "Invalid deployment environment" >&2; return 1 ;;
-esac
+# The estates are the profiles render-environments.py generates from environments.json.
+if [[ ! "$DEPLOY_ENVIRONMENT" =~ ^[a-z][a-z0-9-]*$ ]] \
+  || [ ! -f "$PROFILE_ROOT/deploy/environments/$DEPLOY_ENVIRONMENT.env" ]; then
+  echo "Invalid deployment environment" >&2
+  return 1
+fi
+if [ "$DEPLOY_ENVIRONMENT" = production ]; then
+  expected_stack=superagent
+else
+  expected_stack="superagent-$DEPLOY_ENVIRONMENT"
+fi
 if [ "${STACK_NAME:-superagent}" != "$expected_stack" ]; then
   echo "Stack does not match deployment environment; refusing shared data" >&2
   return 1

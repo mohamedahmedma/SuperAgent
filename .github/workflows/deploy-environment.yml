@@ -1,7 +1,16 @@
-name: Deploy production
+name: Deploy an environment
 
+# Called by deploy.yml (dev, for every release it builds) and by promote.yml (qc and
+# production, for the release a reviewer approves). One estate, one frozen release
+# manifest, and the same steps whichever estate it is: what deployed on dev is exactly what
+# deploys on qc and on production.
 on:
   workflow_call:
+    inputs:
+      environment:
+        description: An estate in deploy/environments.json (dev, qc or production)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -9,21 +18,29 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy production
+    name: Deploy ${{ inputs.environment }}
     runs-on: ubuntu-latest
     # A silent hang must end as a failure (and a rollback), not sit for GitHub's 6 hours.
     timeout-minutes: 45
+    # The GitHub environment is the gate: dev deploys at once, qc waits for a qc reviewer
+    # (the QC team), production for a Production reviewer. Settings -> Environments.
     environment:
-      name: Production
-      url: https://superagent.aurexis.cc
+      name: ${{ inputs.environment }}
+      url: ${{ steps.target.outputs.url }}
     env:
-      TARGET_ENVIRONMENT: production
+      TARGET_ENVIRONMENT: ${{ inputs.environment }}
       IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/superagent
+      # An environment's own variables override the repository's, so one estate can move
+      # to another server without touching the others.
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '13.140.153.131' }}
       DEPLOY_PUBLIC_IP: ${{ vars.DEPLOY_PUBLIC_IP || vars.DEPLOY_HOST || '13.140.153.131' }}
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
       SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
+      # Each estate's .env is bootstrapped once from its own secret. An estate added to
+      # environments.json needs its <NAME>_ENV_FILE mapped here too.
+      DEV_ENV_FILE: ${{ secrets.DEV_ENV_FILE }}
+      QC_ENV_FILE: ${{ secrets.QC_ENV_FILE }}
       PROD_ENV_FILE: ${{ secrets.PROD_ENV_FILE }}
       LETSENCRYPT_EMAIL: ${{ secrets.LETSENCRYPT_EMAIL }}
       GHCR_USER: ${{ github.actor }}
@@ -38,19 +55,42 @@ jobs:
         run: |
           python3 deploy/scripts/release-manifest.py validate release-manifest.json \
             --release "$GITHUB_SHA" --prefix "$IMAGE_PREFIX" --tags-output candidate-image-tags.env
-      - name: Validate the production target
+      - name: Validate the target
+        id: target
         shell: bash
         run: |
           set -euo pipefail
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::Production deploys only from main'; exit 1; }
-          deploy_path=/opt/superagent
+          profile="deploy/environments/$TARGET_ENVIRONMENT.env"
+          if ! jq -e --arg env "$TARGET_ENVIRONMENT" 'has($env)' deploy/environments.json >/dev/null \
+            || [ ! -f "$profile" ]; then
+            echo "::error::Unknown environment $TARGET_ENVIRONMENT"; exit 1
+          fi
+          # The estate fed from main deploys main; every other estate takes only a release
+          # tag, which promote.yml has already proved came through the estate before it.
+          source_env="$(jq -r --arg env "$TARGET_ENVIRONMENT" '.[$env].promoted_from // ""' deploy/environments.json)"
+          if [ -z "$source_env" ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] \
+              || { echo "::error::$TARGET_ENVIRONMENT deploys from main only, not $GITHUB_REF"; exit 1; }
+          else
+            case "$GITHUB_REF" in
+              refs/tags/release-*) ;;
+              *) echo "::error::$TARGET_ENVIRONMENT takes a release tag, not $GITHUB_REF"; exit 1 ;;
+            esac
+          fi
+          value() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$profile"; }
+          deploy_path="$(value DEPLOY_DIRECTORY)"
+          stack="$(value STACK_NAME)"
+          domain="$(value SUPERAGENT_DOMAIN)"
+          [[ "$deploy_path" =~ ^/opt/superagent(-[a-z0-9-]+)?$ ]] || exit 1
+          [[ "$stack" =~ ^superagent(-[a-z0-9-]+)?$ ]] || exit 1
           [ -n "$SSHPASS" ] || { echo '::error::DEPLOY_PASSWORD is missing'; exit 1; }
           case "$DEPLOY_PORT" in *[!0-9]*|'') exit 1 ;; esac
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || exit 1
           [[ "$DEPLOY_PUBLIC_IP" =~ ^[0-9.]+$ ]] || exit 1
           [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
-          echo "DEPLOY_PATH=$deploy_path" >> "$GITHUB_ENV"
-          cp "deploy/environments/$TARGET_ENVIRONMENT.env" .deployment.env
+          printf 'DEPLOY_PATH=%s\nTARGET_STACK=%s\n' "$deploy_path" "$stack" >> "$GITHUB_ENV"
+          echo "url=https://$domain" >> "$GITHUB_OUTPUT"
+          cp "$profile" .deployment.env
       - name: Install SSH client and trust server
         shell: bash
         run: |
@@ -79,21 +119,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$DEPLOY_PATH'"
+          remote() { sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "$@"; }
+          remote "mkdir -p '$DEPLOY_PATH'"
           sshpass -e scp -P "$DEPLOY_PORT" docker-compose.yml docker-compose.prod.yml .deployment.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
           sshpass -e scp -P "$DEPLOY_PORT" -r deploy "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
           sshpass -e scp -P "$DEPLOY_PORT" candidate-image-tags.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.candidate-image-tags-$GITHUB_SHA"
-          if ! sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "test -s '$DEPLOY_PATH/.env'"; then
-            [ -n "$PROD_ENV_FILE" ] || { echo '::error::PROD_ENV_FILE is missing'; exit 1; }
-            printf '%s' "$PROD_ENV_FILE" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-              "umask 077; cat > '$DEPLOY_PATH/.env.bootstrap'; test -s '$DEPLOY_PATH/.env.bootstrap'; mv '$DEPLOY_PATH/.env.bootstrap' '$DEPLOY_PATH/.env'"
+          if ! remote "test -s '$DEPLOY_PATH/.env'"; then
+            # Only an empty estate is bootstrapped, and only from its own secret: never
+            # another estate's, so dev can never start from production's credentials.
+            case "$TARGET_ENVIRONMENT" in
+              production) secret=PROD_ENV_FILE ;;
+              *) secret="$(printf '%s' "$TARGET_ENVIRONMENT" | tr '[:lower:]-' '[:upper:]_')_ENV_FILE" ;;
+            esac
+            bootstrap="${!secret:-}"
+            [ -n "$bootstrap" ] || { echo "::error::$secret is missing; add it to the $TARGET_ENVIRONMENT environment's secrets"; exit 1; }
+            {
+              printf '%s\n' "$bootstrap"
+              # A dev or qc .env names its own stack; release-environment.sh says why.
+              if [ "$TARGET_ENVIRONMENT" != production ] && ! grep -q '^STACK_NAME=' <<< "$bootstrap"; then
+                printf 'STACK_NAME=%s\n' "$TARGET_STACK"
+              fi
+            } | remote "umask 077; cat > '$DEPLOY_PATH/.env.bootstrap'; test -s '$DEPLOY_PATH/.env.bootstrap'; mv '$DEPLOY_PATH/.env.bootstrap' '$DEPLOY_PATH/.env'"
           fi
           # Preserve the operator-validated environment file on later releases.
-          sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "chmod 600 '$DEPLOY_PATH/.env'"
-          printf '%s' "$LETSENCRYPT_EMAIL" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "umask 077; cat > '$DEPLOY_PATH/.letsencrypt-email'"
-          printf '%s' "$GHCR_TOKEN" | sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          remote "chmod 600 '$DEPLOY_PATH/.env'"
+          printf '%s' "$LETSENCRYPT_EMAIL" | remote "umask 077; cat > '$DEPLOY_PATH/.letsencrypt-email'"
+          printf '%s' "$GHCR_TOKEN" | remote "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
       - name: Deliver the release images to the server
         shell: bash
         run: |
@@ -105,6 +156,8 @@ jobs:
             case "$key" in *_IMAGE_TAG) ;; *) continue ;; esac
             service="$(printf '%s' "${key%_IMAGE_TAG}" | tr '[:upper:]' '[:lower:]')"
             image="$IMAGE_PREFIX/$service:$tag"
+            # Estates on one server share its image store: a release already on dev is
+            # usually already here when it is promoted, and nothing is downloaded.
             if remote "docker image inspect '$image' >/dev/null 2>&1"; then
               echo "Already on the server: $image"
               continue

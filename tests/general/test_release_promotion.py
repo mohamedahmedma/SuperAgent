@@ -1,4 +1,10 @@
-"""A release cannot skip the Production approval or change the frozen image versions."""
+"""A release is built once, reaches dev by itself, and qc and production only by promotion.
+
+The lifecycle is `deploy/environments.json`: dev takes every release built from main, qc a
+release that deployed on dev, production one that deployed on qc. These tests pin what
+makes that hold: the frozen image versions, the approval gates, the stage that cannot be
+skipped, and a workflow graph that can deploy nothing else.
+"""
 
 import importlib.util
 import io
@@ -20,8 +26,14 @@ def load_script(name):
     return module
 
 
+def workflow(name):
+    return yaml.load((ROOT / f".github/workflows/{name}").read_text(), Loader=yaml.BaseLoader)
+
+
 manifest = load_script("release-manifest")
 approvals = load_script("approval-policy")
+render = load_script("render-environments")
+signing = load_script("check-signing-key")
 _spec = importlib.util.spec_from_file_location(
     "ci_passed_on_pr", ROOT / ".github/scripts/ci-passed-on-pr.py"
 )
@@ -165,40 +177,133 @@ class ApprovalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             approvals.policy({"protection_rules": [{"type": "custom_protection"}]})
 
-    def test_only_production_is_a_github_gate(self):
-        self.assertEqual(approvals.GATED_ENVIRONMENT, "Production")
+
+SHA = "d" * 40
+RELEASE = "refs/tags/release-20261224.1"
 
 
-class PromotionGraphTests(unittest.TestCase):
-    def test_production_is_the_only_deploy_and_waits_for_all_images(self):
-        workflow = yaml.load(
-            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
-        )
-        jobs = workflow["jobs"]
-        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
-        self.assertNotIn("inputs", workflow["on"]["workflow_dispatch"] or {})
-        self.assertNotIn("deploy-development", jobs)
-        self.assertNotIn("deploy-test", jobs)
-        self.assertEqual(jobs["deploy"]["needs"], ["changes", "cd-release-ready"])
-        self.assertIn("needs.cd-release-ready.result == 'success'", jobs["deploy"]["if"])
-        self.assertNotIn("with", jobs["deploy"])
-        self.assertEqual(jobs["mark-deployed"]["needs"], "deploy")
+def gate(name, reviewers):
+    approval = [
+        {
+            "type": "required_reviewers",
+            "reviewers": [{"type": "User", "reviewer": {"id": n}} for n in range(reviewers)],
+        }
+    ]
+    return {"name": name, "protection_rules": approval if reviewers else []}
+
+
+class LifecycleTests(unittest.TestCase):
+    """qc takes only what deployed on dev, production only what deployed on qc."""
+
+    def github(self, deployments=(), statuses=None, environments=None):
+        """GitHub's answers: deployments are (sha, environment), statuses by their index."""
+        statuses = statuses or {}
+        environments = environments or [gate("dev", 0), gate("qc", 1), gate("Production", 2)]
+
+        def answer(path):
+            if "/environments" in path:
+                return {"environments": environments}
+            if "/statuses" in path:
+                return [{"state": state} for state in statuses.get(int(path.split("/")[-2]), [])]
+            if "/deployments?" in path:
+                return [
+                    {"id": index, "sha": sha, "environment": environment}
+                    for index, (sha, environment) in enumerate(deployments)
+                ]
+            raise AssertionError(f"unexpected call {path}")
+
+        return patch.object(approvals, "api", side_effect=answer)
+
+    def test_the_lifecycle_is_dev_then_qc_then_production(self):
+        self.assertEqual(approvals.lifecycle(), {"dev": None, "qc": "dev", "production": "qc"})
+
+    def test_qc_takes_a_release_that_deployed_on_dev_even_after_dev_moved_on(self):
+        # GitHub marks a deployment inactive once a newer one succeeds; it still counts.
+        with self.github([(SHA, "dev")], {0: ["inactive", "success", "in_progress"]}):
+            self.assertTrue(approvals.check(REPO, "qc", RELEASE, SHA).startswith("PASS"))
+
+    def test_production_takes_a_release_that_deployed_on_qc(self):
+        # The existing GitHub environment is `Production`; names match case-insensitively.
+        with self.github([(SHA, "dev"), (SHA, "qc")], {0: ["success"], 1: ["success"]}):
+            self.assertTrue(approvals.check(REPO, "production", RELEASE, SHA).startswith("PASS"))
+
+    def test_a_stage_cannot_be_skipped(self):
+        other = "e" * 40
+        for target, deployments, statuses in (
+            ("qc", [], {}),
+            ("qc", [(SHA, "dev")], {0: ["failure", "in_progress"]}),
+            ("qc", [(other, "dev")], {0: ["success"]}),
+            ("production", [(SHA, "dev")], {0: ["success"]}),
+            ("production", [(SHA, "dev"), (SHA, "qc")], {0: ["success"], 1: ["error"]}),
+        ):
+            with self.subTest(target=target, deployments=deployments, statuses=statuses):
+                with self.github(deployments, statuses):
+                    with self.assertRaisesRegex(ValueError, "never deployed successfully"):
+                        approvals.check(REPO, target, RELEASE, SHA)
+
+    def test_only_a_release_tag_can_be_promoted(self):
+        for ref in ("refs/heads/main", "refs/tags/v1.0", "refs/tags/release-latest", "main"):
+            with self.subTest(ref=ref):
+                with self.github(), self.assertRaisesRegex(ValueError, "Promote a release"):
+                    approvals.check(REPO, "qc", ref, SHA)
+
+    def test_dev_is_never_promoted_to(self):
+        with self.github(), self.assertRaisesRegex(ValueError, "not promoted to"):
+            approvals.check(REPO, "dev", RELEASE, SHA)
+
+    def test_a_promoted_to_environment_must_keep_its_reviewers(self):
+        for environments in (
+            [gate("dev", 0), gate("qc", 0), gate("Production", 1)],
+            [gate("dev", 0), gate("Production", 1)],
+        ):
+            with self.subTest(environments=[env["name"] for env in environments]):
+                with self.github([(SHA, "dev")], {0: ["success"]}, environments):
+                    with self.assertRaisesRegex(ValueError, "no required reviewers|no qc"):
+                        approvals.check(REPO, "qc", RELEASE, SHA)
+
+
+class ReleasePipelineTests(unittest.TestCase):
+    """deploy.yml builds a release once and deploys dev; it can deploy nothing else."""
+
+    def test_every_release_goes_to_dev_and_nowhere_else(self):
+        pipeline = workflow("deploy.yml")
+        jobs = pipeline["jobs"]
+        self.assertEqual(pipeline["on"]["push"]["branches"], ["main"])
+        self.assertNotIn("inputs", pipeline["on"]["workflow_dispatch"] or {})
+        entry = [name for name, source in approvals.lifecycle().items() if source is None]
+        deploys = {
+            name: job
+            for name, job in jobs.items()
+            if job.get("uses") == "./.github/workflows/deploy-environment.yml"
+        }
+        self.assertEqual(list(deploys), ["deploy-dev"])
+        self.assertEqual(deploys["deploy-dev"]["with"], {"environment": entry[0]})
+        self.assertEqual(jobs["deploy-dev"]["needs"], ["changes", "cd-release-ready"])
+        self.assertIn("needs.cd-release-ready.result == 'success'", jobs["deploy-dev"]["if"])
+        # No job here holds an environment of its own: nothing waits for an approval, and
+        # no other estate can be reached from a push.
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                self.assertNotIn("environment", job)
+
+    def test_a_release_is_tagged_only_once_dev_has_it(self):
+        jobs = workflow("deploy.yml")["jobs"]
+        self.assertEqual(jobs["publish-release"]["needs"], "deploy-dev")
+        self.assertIn("needs.deploy-dev.result == 'success'", jobs["publish-release"]["if"])
+        self.assertEqual(jobs["publish-release"]["permissions"], {"contents": "write"})
+        self.assertNotIn("permissions", jobs["deploy-dev"])
 
     def test_ci_runs_unless_the_pr_already_passed_it(self):
-        jobs = yaml.load(
-            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
-        )["jobs"]
+        jobs = workflow("deploy.yml")["jobs"]
         self.assertEqual(jobs["ci"]["needs"], "verify")
         self.assertEqual(jobs["ci"]["if"], "needs.verify.outputs.verified != 'true'")
         self.assertIn("needs.ci.result == 'success'", jobs["changes"]["if"])
-        self.assertIn("needs.changes.outputs.deploy == 'true'", jobs["deploy"]["if"])
+        self.assertIn("needs.changes.outputs.deploy == 'true'", jobs["deploy-dev"]["if"])
 
     def test_jobs_after_a_skipped_ci_do_not_inherit_the_skip(self):
         # A plain `if:` implies success(), which is false when any upstream job (Stage 1
         # CI, skipped as already passed on the PR) was skipped - the job silently skips.
-        jobs = yaml.load(
-            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
-        )["jobs"]
+        jobs = workflow("deploy.yml")["jobs"]
         for name, job in jobs.items():
             if name in ("verify", "ci"):
                 continue
@@ -206,31 +311,174 @@ class PromotionGraphTests(unittest.TestCase):
                 self.assertIn("!cancelled()", job.get("if", ""))
 
     def test_original_granular_cd_jobs_and_stages_remain(self):
-        jobs = yaml.load(
-            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
-        )["jobs"]
+        jobs = workflow("deploy.yml")["jobs"]
         self.assertEqual(jobs["ci"]["name"], "Stage 1 - CI")
         self.assertEqual(jobs["changes"]["name"], "Stage 2 - Detect changed services")
         for service in manifest.SERVICES:
             job = jobs[f"cd-publish-{service}"]
             self.assertEqual(job["needs"], "changes")
             self.assertIn(f"needs.changes.outputs.{service}", job["if"])
-        self.assertEqual(jobs["deploy"]["name"], "Stage 3 - Deploy production (approval required)")
-        self.assertEqual(
-            jobs["mark-deployed"]["name"], "Stage 4 - Record this as the last successful deploy"
-        )
+        self.assertEqual(jobs["deploy-dev"]["name"], "Stage 3 - Deploy dev")
+        self.assertEqual(jobs["publish-release"]["name"], "Stage 4 - Publish the release for QC")
 
-    def test_deployment_uses_the_protected_environment_and_same_artifact(self):
-        child = yaml.load(
-            (ROOT / ".github/workflows/deploy-environment.yml").read_text(), Loader=yaml.BaseLoader
+
+class PromotionWorkflowTests(unittest.TestCase):
+    """promote.yml moves one built release into qc or production, and rebuilds nothing."""
+
+    def test_qc_and_production_are_reached_only_by_promotion(self):
+        promote = workflow("promote.yml")
+        self.assertEqual(list(promote["on"]), ["workflow_dispatch"])
+        promoted = [name for name, source in approvals.lifecycle().items() if source]
+        options = promote["on"]["workflow_dispatch"]["inputs"]["environment"]["options"]
+        self.assertEqual(options, promoted)
+        deploy = promote["jobs"]["deploy"]
+        self.assertEqual(deploy["uses"], "./.github/workflows/deploy-environment.yml")
+        self.assertEqual(deploy["with"], {"environment": "${{ inputs.environment }}"})
+        self.assertEqual(deploy["needs"], "check")
+        self.assertEqual(promote["jobs"]["record"]["needs"], "deploy")
+
+    def test_promotion_checks_the_lifecycle_and_rebuilds_nothing(self):
+        jobs = workflow("promote.yml")["jobs"]
+        for name, job in jobs.items():
+            for step in job.get("steps", []):
+                with self.subTest(job=name, step=step.get("name", step.get("uses"))):
+                    self.assertNotIn("build-push-action", step.get("uses", ""))
+                    self.assertNotIn("docker build", step.get("run", ""))
+        script = "\n".join(step.get("run", "") for step in jobs["check"]["steps"])
+        self.assertIn('approval-policy.py --repo "$GITHUB_REPOSITORY"', script)
+        self.assertIn('--ref "$GITHUB_REF" --sha "$GITHUB_SHA"', script)
+        self.assertIn('release-manifest.py fetch --repo "$GITHUB_REPOSITORY"', script)
+        upload = next(
+            step
+            for step in jobs["check"]["steps"]
+            if step.get("uses") == "actions/upload-artifact@v4"
         )
-        self.assertNotIn("workflow_dispatch", child["on"])
+        self.assertEqual(upload["with"]["name"], "release-manifest-${{ github.sha }}")
+
+    def test_no_other_workflow_can_deploy_an_estate(self):
+        callers = set()
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            for name, job in workflow(path.name)["jobs"].items():
+                if job.get("uses") == "./.github/workflows/deploy-environment.yml":
+                    callers.add((path.name, name))
+        self.assertEqual(callers, {("deploy.yml", "deploy-dev"), ("promote.yml", "deploy")})
+
+    def test_deployment_uses_the_named_environment_and_same_artifact(self):
+        child = workflow("deploy-environment.yml")
+        self.assertEqual(list(child["on"]), ["workflow_call"])
+        self.assertEqual(child["on"]["workflow_call"]["inputs"]["environment"]["required"], "true")
         job = child["jobs"]["deploy"]
-        self.assertEqual(job["environment"]["name"], "Production")
+        self.assertEqual(job["environment"]["name"], "${{ inputs.environment }}")
         artifact = next(
             step for step in job["steps"] if step.get("uses") == "actions/download-artifact@v4"
         )
         self.assertEqual(artifact["with"]["name"], "release-manifest-${{ github.sha }}")
+
+    def test_every_estate_bootstraps_from_its_own_secret(self):
+        env = workflow("deploy-environment.yml")["jobs"]["deploy"]["env"]
+        for estate in approvals.lifecycle():
+            name = "PROD_ENV_FILE" if estate == "production" else f"{estate.upper()}_ENV_FILE"
+            with self.subTest(estate=estate):
+                self.assertEqual(env.get(name), f"${{{{ secrets.{name} }}}}")
+
+
+class TopologyTests(unittest.TestCase):
+    """dev and qc mirror production's two hosts, with their name after the first label."""
+
+    def test_generated_topology_is_current(self):
+        expected = render.artifacts()
+        for path, content in expected.items():
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertEqual(path.read_text(encoding="utf-8"), content)
+        self.assertEqual(render.stale(expected), [])
+
+    def test_an_estate_is_named_inside_the_production_address(self):
+        self.assertEqual(render.labelled("superagent.aurexis.cc", "qc"), "superagent.qc.aurexis.cc")
+        self.assertEqual(render.labelled("sis.aurexis.cc", "dev"), "sis.dev.aurexis.cc")
+
+    def test_only_one_straight_promotion_path_is_accepted(self):
+        def estates(**sources):
+            return {name: {"promoted_from": source} for name, source in sources.items()}
+
+        self.assertEqual(
+            render.lifecycle(estates(dev=None, qc="dev", production="qc")),
+            ["dev", "qc", "production"],
+        )
+        for broken in (
+            estates(dev=None, qc=None, production="qc"),  # two entries from main
+            estates(dev=None, qc="dev", production="dev"),  # a fork: production skips qc
+            estates(dev=None, production="dev", qc="production"),  # production not last
+            estates(dev=None, qc="qc", production="dev"),  # qc off the path
+            estates(dev=None, qc="staging", production="qc"),  # unknown source
+        ):
+            with self.subTest(broken=broken), self.assertRaises(AssertionError):
+                render.lifecycle(broken)
+
+    def test_only_dev_and_qc_ask_search_engines_to_stay_away(self):
+        for path, content in render.artifacts().items():
+            if path.suffix != ".conf":
+                continue
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                marked = "X-Robots-Tag" in content
+                self.assertEqual(marked, path.parent.name != "production")
+
+
+class SigningKeyTests(unittest.TestCase):
+    """dev and qc must never sign tokens that production accepts."""
+
+    DEV = "superagent.dev.aurexis.cc"
+    PRODUCTION = "superagent.aurexis.cc"
+
+    def published(self, keys):
+        def fetch(domain):
+            if isinstance(keys[domain], Exception):
+                raise keys[domain]
+            return keys[domain]
+
+        return fetch
+
+    def test_an_estate_with_a_key_of_its_own_passes(self):
+        fetch = self.published({self.DEV: {"dev1"}, self.PRODUCTION: {"prod1"}})
+        self.assertEqual(signing.check("dev", fetch), "OK dev signs with its own key")
+
+    def test_an_estate_signing_with_productions_key_fails(self):
+        # Production mid-rotation publishes two keys; sharing either one is enough.
+        fetch = self.published({self.DEV: {"prod1"}, self.PRODUCTION: {"prod0", "prod1"}})
+        with self.assertRaisesRegex(ValueError, "IDENTITY_PRIVATE_KEY_PEM"):
+            signing.check("dev", fetch)
+
+    def test_an_estate_must_publish_a_key(self):
+        for keys in (set(), RuntimeError("did not answer")):
+            with self.subTest(keys=keys):
+                fetch = self.published({self.DEV: keys, self.PRODUCTION: {"prod1"}})
+                with self.assertRaises((ValueError, RuntimeError)):
+                    signing.check("dev", fetch)
+
+    def test_production_being_down_does_not_fail_dev(self):
+        fetch = self.published({self.DEV: {"dev1"}, self.PRODUCTION: RuntimeError("down")})
+        self.assertTrue(signing.check("dev", fetch).startswith("::warning::"))
+
+    def test_production_is_not_compared_with_itself(self):
+        with self.assertRaises(ValueError):
+            signing.check("production", self.published({}))
+
+    def test_key_ids_come_from_the_published_key_set(self):
+        document = json.dumps({"keys": [{"kid": "abc", "kty": "RSA"}, {"kty": "RSA"}]})
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(document.encode())):
+            self.assertEqual(signing.key_ids(self.DEV, attempts=1), {"abc"})
+
+    def test_a_page_that_is_not_a_key_set_is_an_error(self):
+        # The frontend answers an unrouted path with its index.html, and a 200.
+        responses = [io.BytesIO(b"<!doctype html>"), io.BytesIO(b"[]")]
+        with patch("urllib.request.urlopen", side_effect=responses):
+            with self.assertRaisesRegex(RuntimeError, "did not answer with a key set"):
+                signing.key_ids(self.DEV, attempts=2, delay=0)
+
+    def test_every_dev_and_qc_verification_runs_it(self):
+        script = (ROOT / "deploy/scripts/verify-public-endpoints.sh").read_text(encoding="utf-8")
+        production, others = script.split("\nelse\n", 1)
+        self.assertNotIn("check-signing-key.py", production)
+        self.assertIn('check-signing-key.py" --environment "$DEPLOY_ENVIRONMENT"', others)
 
 
 class SkipCiOnMergeTests(unittest.TestCase):

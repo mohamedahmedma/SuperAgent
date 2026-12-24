@@ -1,5 +1,9 @@
-name: Production pipeline
+name: Release pipeline
 
+# Every push to main that changes something that ships becomes a RELEASE: its changed
+# images are built once, the whole set is frozen in a manifest, dev gets it automatically,
+# and Stage 4 tags it `release-YYYYMMDD.N`. qc and production then take that exact release
+# through promote.yml; nothing here can deploy them. deploy/ENVIRONMENTS.md has the flow.
 on:
   push:
     branches: [main]
@@ -10,8 +14,11 @@ permissions:
   packages: write
   actions: read
 
+# One release at a time: Stage 2 builds on the last release that reached dev, so two runs
+# must never build on the same one. A newer push waits, and GitHub replaces an older
+# WAITING run with it; that run's diff still covers both pushes.
 concurrency:
-  group: production
+  group: release-pipeline
   cancel-in-progress: false
 
 env:
@@ -69,24 +76,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
-      - name: Verify the Production environment still requires approval
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: A release is built only from main
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::A release must use main'; exit 1; }
-          python3 deploy/scripts/approval-policy.py --repo "$GITHUB_REPOSITORY"
       - id: detect
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
-          # Diff from the last commit that actually FINISHED a production deploy (the tag
-          # Stage 4 moves), not from the previous push: a push whose release failed or was
-          # never approved must not count as deployed, or its services are never rebuilt.
-          # No tag falls back to the previous push; a failing diff falls back to every file.
-          git fetch origin 'refs/tags/production-deployed:refs/tags/production-deployed' 2>/dev/null || true
-          baseline="$(git rev-parse --verify -q production-deployed || echo "$BEFORE")"
+          # Diff from the last release that actually REACHED dev (the tag Stage 4 moves),
+          # not from the previous push: a push whose release failed must not count as
+          # released, or its services are never rebuilt. Until dev has had a release, the
+          # last production deploy is the baseline. No tag falls back to the previous push;
+          # a failing diff falls back to every file.
+          for tag in dev-deployed production-deployed; do
+            git fetch --force origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null || true
+          done
+          baseline="$(git rev-parse --verify -q 'dev-deployed^{commit}' \
+            || git rev-parse --verify -q 'production-deployed^{commit}' || echo "$BEFORE")"
           changed="$(git diff --name-only "$baseline" "$GITHUB_SHA" 2>/dev/null || git ls-files)"
           # Unchanged services reuse the image versions of the last successful release.
           # A missing or expired baseline manifest rebuilds all five instead of guessing.
@@ -96,7 +104,8 @@ jobs:
             all=true
             printf '{}\n' > baseline-manifest.json
           fi
-          # Only what ships matters: tests, docs and workflow edits never rebuild or redeploy.
+          # Only what ships matters: tests, docs and CI edits never rebuild or redeploy. The
+          # deploy process does ship: qc and production run the release's OWN copy of it.
           backend=false; frontend=false; identity=false; records=false; sis=false; infra=false
           while IFS= read -r file; do
             case "$file" in
@@ -107,6 +116,7 @@ jobs:
               src/sis/*) sis=true ;;
               src/schoolauth/*) backend=true; identity=true; records=true ;;
               deploy/*|docker-compose*.yml) infra=true ;;
+              .github/workflows/deploy-environment.yml|.github/workflows/promote.yml) infra=true ;;
             esac
           done <<< "$changed"
           if [ "$all" = true ]; then backend=true; frontend=true; identity=true; records=true; sis=true; fi
@@ -125,7 +135,7 @@ jobs:
             echo "### Release plan (since ${baseline:0:7})"
             echo "- Images to rebuild: ${services:-none}"
             echo "- Server configuration changed: $infra"
-            echo "- Production deploy needed: **$deploy**"
+            echo "- New release for dev: **$deploy**"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -297,40 +307,80 @@ jobs:
       - run: echo "All release images for ${{ github.sha }} were published successfully."
 
 
-  deploy:
-    name: Stage 3 - Deploy production (approval required)
+  deploy-dev:
+    name: Stage 3 - Deploy dev
     needs: [changes, cd-release-ready]
-    # The only approval gate: the run waits here until a Production reviewer approves.
-    # A push that changes nothing that ships ends green after Stage 2 without asking.
+    # Automatic: dev takes every release as soon as its images exist, with no approval.
+    # A push that changes nothing that ships ends green after Stage 2 and makes no release.
     if: >-
       ${{ !cancelled() && needs.changes.outputs.deploy == 'true' && needs.cd-release-ready.result == 'success' }}
     uses: ./.github/workflows/deploy-environment.yml
+    with:
+      environment: dev
     secrets: inherit
 
-  mark-deployed:
-    name: Stage 4 - Record this as the last successful deploy
-    needs: deploy
-    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
-    # The default: a job is skipped if any job it `needs` failed or was skipped. So this
-    # runs only once `deploy` - every step of it, including the external verification
-    # above - has actually succeeded.
-    runs-on: ubuntu-latest
+  publish-release:
+    name: Stage 4 - Publish the release for QC
+    needs: deploy-dev
+    if: ${{ !cancelled() && needs.deploy-dev.result == 'success' }}
     # A job's `permissions:` REPLACES the workflow-level block above rather than adding
     # to it. Kept in its own job, and only for the few seconds this takes: a write-capable
-    # token sitting in `deploy`'s workspace for the whole release (ssh, curl, apt-get)
-    # would widen what a compromise of any one of those steps could reach, for no benefit
-    # over giving it only to the one step that actually needs it.
+    # token sitting in a deploy job's workspace for the whole release (ssh, curl, apt-get)
+    # would widen what a compromise of any one of those steps could reach.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      # `concurrency: {group: production}` above serializes this workflow, so two runs
-      # never race to move the same tag. `--force` because the tag is meant to move, not
-      # accumulate history: "Detect changed services" only ever reads where it points
-      # today. A failure here is this job's own red X, separate from "Stage 3 - Deploy
-      # production"'s - so it cannot be read as the release itself having failed or been
-      # rolled back, which it was not.
-      - name: Mark this commit as the last successful production deploy
+        with: {fetch-depth: 0}
+      # `concurrency: {group: release-pipeline}` serializes this workflow, so two runs
+      # never mint the same number or race to move the same tag. A re-run of a commit
+      # keeps the release it already has. `dev-deployed` is meant to move, not accumulate
+      # history: Stage 2 only ever reads where it points today.
+      - name: Tag this commit as a release, and as the one on dev
+        id: release
         run: |
-          git tag -f production-deployed "$GITHUB_SHA"
-          git push origin production-deployed --force
+          set -euo pipefail
+          git fetch --force --tags origin
+          release="$(git tag --points-at "$GITHUB_SHA" --list 'release-*' | sort -V | tail -n 1)"
+          if [ -z "$release" ]; then
+            day="$(date -u +%Y%m%d)"
+            last="$(git tag --list "release-$day.*" | sed -n "s/^release-$day\.\([0-9][0-9]*\)\$/\1/p" | sort -n | tail -n 1)"
+            release="release-$day.$(( ${last:-0} + 1 ))"
+            git tag "$release" "$GITHUB_SHA"
+            git push origin "refs/tags/$release"
+          fi
+          git tag -f dev-deployed "$GITHUB_SHA"
+          git push --force origin refs/tags/dev-deployed
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+      # What changed since the release before it, for whoever tests it on qc. Presentation
+      # only: promotion trusts only runs that SUCCEEDED, and a release that reached dev
+      # must not become unpromotable because its notes could not be written.
+      - name: Publish its notes
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE" >/dev/null 2>&1; then exit 0; fi
+          previous="$(git tag --list 'release-*' | sort -V \
+            | awk -v release="$RELEASE" '$0 == release {print before; exit} {before = $0}')"
+          range=()
+          if [ -n "$previous" ]; then range=(--notes-start-tag "$previous"); fi
+          domain="$(sed -n "s/^SUPERAGENT_DOMAIN='\(.*\)'\$/\1/p" deploy/environments/dev.env)"
+          gh release create "$RELEASE" --verify-tag --prerelease --title "$RELEASE" \
+            --generate-notes "${range[@]}" --notes "On dev: https://$domain
+
+          To test it on qc: Actions -> Promote release -> Run workflow -> Use workflow from -> Tags -> $RELEASE -> environment: qc"
+      - name: Say where it is
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          domain="$(sed -n "s/^SUPERAGENT_DOMAIN='\(.*\)'\$/\1/p" deploy/environments/dev.env)"
+          {
+            echo "### $RELEASE is on dev"
+            echo "- https://$domain"
+            echo "- To test it on qc: **Actions -> Promote release -> Run workflow**, pick **$RELEASE** under *Use workflow from -> Tags*, environment **qc**."
+          } >> "$GITHUB_STEP_SUMMARY"

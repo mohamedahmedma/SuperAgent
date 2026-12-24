@@ -14,6 +14,12 @@ marker='# superagent-ipv4-pull'
 hosts_file=/etc/hosts
 registry_hosts=(ghcr.io pkg-containers.githubusercontent.com)
 
+# dev, qc and production deploy to this host independently. Each run removes the pinned
+# block when it ends, so a run that overlapped another would unpin the registry halfway
+# through the other's download. One pull at a time.
+exec 8>/var/lock/superagent-image-pull.lock
+flock -w 1800 8 || { echo 'another release has been pulling images for 30 minutes' >&2; exit 1; }
+
 unpin() { sed -i "/$marker\$/d" "$hosts_file"; }
 trap unpin EXIT
 unpin

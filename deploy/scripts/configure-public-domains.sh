@@ -2,13 +2,14 @@
 #
 # Publish this estate's repository-managed domains and issue their certificates.
 #
-# Runs on the production VPS, from the deployment directory, after the compose stack is
+# Runs on the server, from the estate's deployment directory, after its compose stack is
 # up. It is deliberately re-runnable: every step checks the state it wants before acting,
 # so a second run installs nothing, requests no certificate, and reloads nothing.
 #
-# Topology comes from .deployment.env. dev/test publish all application APIs and
-# management consoles; production publishes only SuperAgent and SIS. Other estates'
-# virtual hosts are not owned by this run and cannot be disabled.
+# Topology comes from .deployment.env. Every estate publishes the same two hosts,
+# SuperAgent and SIS: production as superagent.aurexis.cc, dev and qc with their name
+# after the first label (superagent.qc.aurexis.cc). Other estates' virtual hosts are not
+# owned by this run and cannot be disabled.
 #
 # Order matters, and the reason is that nginx refuses to load a server block naming a
 # certificate file that does not exist. So a domain without a certificate is first
@@ -442,7 +443,7 @@ main() {
   $SUDO install -d -m 700 "$BACKUP_DIR"
   log "backups for this run: $BACKUP_DIR"
 
-  # dev and test can deploy concurrently; their edits to host Nginx must be serialized.
+  # dev, qc and production can deploy at once; their edits to host Nginx are serialized.
   exec 9>/var/lock/aurexis-nginx.lock
   flock -w 900 9 || fail "another environment is updating Nginx"
 
@@ -456,12 +457,8 @@ main() {
   DOMAIN_CONFIG_TMP="$(mktemp -d)"
   trap finish_domains EXIT
 
-  if [ "$DEPLOY_ENVIRONMENT" != production ]; then
-    [ -s "$DEPLOY_ROOT/.gateway.htpasswd" ] || fail "management access password file missing"
-    $SUDO install -d -m 755 /etc/nginx/aurexis-access
-    $SUDO install -m 644 "$DEPLOY_ROOT/.gateway.htpasswd" "/etc/nginx/aurexis-access/$DEPLOY_ENVIRONMENT.htpasswd"
-  fi
-  # Long randomized labels need a larger bucket; this map supports WebSockets and SSE.
+  # Shared by every estate's vhosts: a bucket that fits multi-label names such as
+  # superagent.dev.aurexis.cc, and the map that carries WebSockets and SSE.
   printf '%s\n' 'server_names_hash_bucket_size 128;' \
     'map $http_upgrade $aurexis_connection_upgrade { default upgrade; "" ""; }' \
     | $SUDO tee /etc/nginx/conf.d/00-aurexis-websocket.conf >/dev/null

@@ -18,7 +18,8 @@ def main() -> None:
         "volumes": set(),
         "ports": set(),
     }
-    for target in ("production", "dev", "test"):
+    estates = json.loads((ROOT / "deploy/environments.json").read_text(encoding="utf-8"))
+    for target in estates:
         env = os.environ.copy()
         # CI fixtures; do not parse or print an operator's credential file.
         for key in ("STACK_NAME", "COMPOSE_PROJECT_NAME"):

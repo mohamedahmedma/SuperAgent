@@ -1,0 +1,102 @@
+name: Promote release
+
+# Moves ONE release, exactly as it was built and deployed on dev, into qc or production.
+# Start it from the release's tag (Run workflow -> Use workflow from -> Tags ->
+# release-YYYYMMDD.N), so that GitHub records the deployment against the release's own
+# commit and the release deploys with its own copy of these workflows and deploy/ scripts,
+# the same ones that deployed it on dev. Nothing is rebuilt here.
+#
+# qc takes a release that deployed successfully on dev; production takes one that deployed
+# successfully on qc (deploy/environments.json). Each waits for its own reviewers: the QC
+# team for qc, the Production approvers for production.
+run-name: Promote ${{ github.ref_name }} to ${{ inputs.environment }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where the release goes (pick the release itself in "Use workflow from" -> Tags)
+        type: choice
+        options: [qc, production]
+        required: true
+
+permissions:
+  contents: read
+
+# One promotion per estate at a time. A second promotion to the same estate waits for the
+# first; GitHub cancels an older one still WAITING in line when a newer one is queued.
+concurrency:
+  group: promote-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check ${{ github.ref_name }} may enter ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy
+      # Refuses a branch, a stage skipped (qc needs a successful dev deployment of this
+      # commit, production a successful qc one), and an environment without reviewers.
+      # Then reads the manifest the release pipeline froze for this commit, which only a
+      # successful run of deploy.yml on main can have published.
+      - name: Check the lifecycle and fetch the release's frozen manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.environment }}
+        run: |
+          python3 deploy/scripts/approval-policy.py --repo "$GITHUB_REPOSITORY" \
+            --environment "$TARGET" --ref "$GITHUB_REF" --sha "$GITHUB_SHA"
+          python3 deploy/scripts/release-manifest.py fetch --repo "$GITHUB_REPOSITORY" \
+            --commit "$GITHUB_SHA" --output release-manifest.json
+      # The deploy job reads the manifest from this run, under the same name the release
+      # pipeline uses, so both callers hand deploy-environment.yml the same artifact.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-${{ github.sha }}
+          path: release-manifest.json
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy ${{ inputs.environment }} (approval required)
+    needs: check
+    uses: ./.github/workflows/deploy-environment.yml
+    with:
+      environment: ${{ inputs.environment }}
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: read
+
+  record:
+    name: Record ${{ github.ref_name }} as the release on ${{ inputs.environment }}
+    needs: deploy
+    # As in deploy.yml: the write token lives only in this short job, never in the deploy.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # `qc-deployed` / `production-deployed` mark what each estate runs, so
+      # `git log --decorate` shows dev, qc and production side by side.
+      - name: Mark this release as the one on ${{ inputs.environment }}
+        env:
+          TARGET: ${{ inputs.environment }}
+        run: |
+          git tag -f "$TARGET-deployed" "$GITHUB_SHA"
+          git push --force origin "refs/tags/$TARGET-deployed"
+      # Presentation only, like the notes themselves: GitHub's "Latest release" badge is
+      # what production runs.
+      - name: Mark it as the latest release
+        if: inputs.environment == 'production'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest

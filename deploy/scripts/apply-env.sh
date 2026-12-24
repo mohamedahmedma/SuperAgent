@@ -20,20 +20,21 @@
 # with the previous containers still serving, instead of halfway through a restart.
 #
 #   ssh root@HOST
-#   cd /opt/superagent
+#   cd /opt/superagent            # or /opt/superagent-dev, /opt/superagent-qc
 #   bash deploy/scripts/apply-env.sh backend records identity sis frontend
 #
-# /opt/superagent, and only there. It is DEPLOY_PATH in deploy.yml: the one directory the
-# pipeline refreshes on every release - this script, the compose files, and the
-# .release-image-tags manifest recording which image each service is actually serving.
-# Any other checkout on the server is never updated, yet docker-compose.yml pins the
-# project name to `superagent`, so compose run from one still recreates the LIVE
-# containers - with that checkout's stale compose files, its own .env, and whatever
-# `:stable` image happens to be on disk. That is the route that took production down on
-# 2026-09-11.
+# Only in an estate's own directory: /opt/superagent for production, /opt/superagent-<env>
+# for the others (DEPLOY_DIRECTORY in deploy/environments/<env>.env). Each is the one
+# directory the pipeline refreshes on every release of that estate - this script, the
+# compose files, its .deployment.env profile, and the .release-image-tags manifest
+# recording which image each service is actually serving. Any other checkout on the
+# server is never updated, yet docker-compose.yml defaults the project name to
+# `superagent`, so compose run from one still recreates the LIVE production containers -
+# with that checkout's stale compose files, its own .env, and whatever `:stable` image
+# happens to be on disk. That is the route that took production down on 2026-09-11.
 #
 # With no services named it reconciles and verifies only, changing nothing else - which
-# is how .github/workflows/deploy.yml calls it, before running its own release.
+# is how deploy/scripts/release-environment.sh calls it, before running its own release.
 #
 # Options:
 #   --pull never|always   registry policy for the recreate. Default `never`: compose's
@@ -169,7 +170,7 @@ if "${COMPOSE[@]}" exec -T -e PGPASSWORD="$pg_pass" postgres \
      psql -h 127.0.0.1 -U "$pg_user" -d "$pg_db" -c 'SELECT 1' </dev/null >/dev/null 2>&1; then
   ok "password authentication over TCP succeeds for '$pg_user' on '$pg_db'"
 else
-  die "the reconciled password is still rejected over TCP - check pg_hba and: docker logs superagent-postgres"
+  die "the reconciled password is still rejected over TCP - check pg_hba and: docker logs $STACK_NAME-postgres"
 fi
 
 # --------------------------------------------------------------------------------------

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Freeze incremental image versions once, then promote that exact set unchanged."""
+"""Freeze incremental image versions once, then promote that exact set unchanged.
+
+`prepare` freezes a release's manifest when the release pipeline builds it. `baseline`
+(also spelled `fetch`) reads the manifest a successful release pipeline run on main
+published for a commit: Stage 2 builds the next release on top of it, and a promotion
+deploys exactly it to qc or production. `validate` checks one before it is deployed.
+"""
 
 from __future__ import annotations
 
@@ -46,7 +52,7 @@ def api(path: str) -> bytes:
 
 def baseline(repo: str, commit: str) -> dict:
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        raise ValueError("No verified production baseline")
+        raise ValueError("Not a commit SHA, so there is no release to read")
     artifacts = json.loads(api(f"repos/{repo}/actions/artifacts?name=release-manifest-{commit}"))
     for artifact in artifacts["artifacts"]:
         run = artifact.get("workflow_run", {})
@@ -65,15 +71,18 @@ def baseline(repo: str, commit: str) -> dict:
             # Read one known file; do not extract untrusted archive paths.
             manifest = validate(json.loads(zipped.read("release-manifest.json")))
         if manifest["release"] != commit:
-            raise ValueError("Artifact release does not match the production baseline")
+            raise ValueError("Artifact release does not match the commit asked for")
         return manifest
-    raise ValueError("Production manifest absent/expired: rebuild all services safely")
+    raise ValueError(
+        f"No release manifest for {commit[:7]}: deploy.yml never released it from main, "
+        "or its artifact expired (kept 90 days)"
+    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    base = commands.add_parser("baseline")
+    base = commands.add_parser("baseline", aliases=["fetch"])
     base.add_argument("--repo", required=True)
     base.add_argument("--commit", required=True)
     base.add_argument("--output", required=True)
@@ -89,7 +98,7 @@ def main() -> None:
     check.add_argument("--prefix", required=True)
     check.add_argument("--tags-output")
     args = parser.parse_args()
-    if args.command == "baseline":
+    if args.command in ("baseline", "fetch"):
         manifest = baseline(args.repo, args.commit)
     elif args.command == "prepare":
         path = Path(args.baseline)

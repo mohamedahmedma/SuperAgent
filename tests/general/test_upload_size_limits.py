@@ -47,14 +47,19 @@ MINIMUM_UPLOAD_BYTES = 500 * 1024 * 1024
 #: its own ceiling applies first and a 1m default there refuses the body before the
 #: container's config is ever consulted — which is exactly what production did on
 #: 2026-09-12, answering 413 from nginx/1.24.0 while the container ran a corrected 1.27.3.
+#: Every estate in deploy/environments.json, each on its own host ports.
+ESTATES = json.loads((REPO_ROOT / "deploy/environments.json").read_text(encoding="utf-8"))
+
 UPLOAD_UPSTREAMS = (
     "backend:8000",  # frontend container -> backend, over the compose network
-    "127.0.0.1:8000",  # host nginx -> backend
-    "127.0.0.1:3000",  # host nginx -> frontend container
-    "127.0.0.1:18000",  # dev backend
-    "127.0.0.1:13000",  # dev frontend
-    "127.0.0.1:28000",  # test backend
-    "127.0.0.1:23000",  # test frontend
+    *(
+        upstream
+        for profile in ESTATES.values()
+        for upstream in (
+            f"127.0.0.1:{8000 + profile['port_offset']}",  # host nginx -> that estate's backend
+            f"127.0.0.1:{3000 + profile['port_offset']}",  # host nginx -> its frontend container
+        )
+    ),
 )
 
 #: Configs that must always be on that path. Named so a rename cannot quietly empty the
@@ -63,12 +68,8 @@ REQUIRED_ON_PATH = (
     "src/frontend/nginx.conf",
     "deploy/nginx/production/superagent.aurexis.cc.conf",
     *(
-        f"deploy/nginx/{environment}/{profile['domains'][service]}.conf"
-        for environment, profile in json.loads(
-            (REPO_ROOT / "deploy/environments.json").read_text(encoding="utf-8")
-        ).items()
-        if environment != "production"
-        for service in ("superagent", "api")
+        f"deploy/nginx/{environment}/{profile['domains']['superagent']}.conf"
+        for environment, profile in ESTATES.items()
     ),
 )
 

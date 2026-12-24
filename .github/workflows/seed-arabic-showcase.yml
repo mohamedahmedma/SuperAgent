@@ -2,31 +2,45 @@ name: Seed Arabic showcase
 
 on:
   workflow_dispatch:
+    inputs:
+      environment:
+        description: Which estate's SIS receives the showcase school
+        type: choice
+        options: [dev, qc, production]
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: production-arabic-showcase-seed
+  group: arabic-showcase-seed-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
   seed:
-    name: Seed and verify production SIS
+    name: Seed and verify ${{ inputs.environment }} SIS
     runs-on: ubuntu-latest
+    # The estate's own gate applies: qc and production wait for their reviewers.
     environment:
-      name: production
+      name: ${{ inputs.environment }}
     env:
-      DEPLOY_HOST: 13.140.153.131
-      DEPLOY_PORT: '22'
-      DEPLOY_USER: root
-      DEPLOY_PATH: /opt/superagent
+      TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '13.140.153.131' }}
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
       SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/environments
+
       - name: Validate access configuration
         run: |
           test -n "$SSHPASS"
           case "$DEPLOY_PORT" in *[!0-9]*|'') exit 1 ;; esac
+          deploy_path="$(sed -n "s/^DEPLOY_DIRECTORY='\(.*\)'\$/\1/p" "deploy/environments/$TARGET_ENVIRONMENT.env")"
+          [[ "$deploy_path" =~ ^/opt/superagent(-[a-z0-9-]+)?$ ]] || exit 1
+          echo "DEPLOY_PATH=$deploy_path" >> "$GITHUB_ENV"
 
       - name: Install SSH password client
         run: sudo apt-get update && sudo apt-get install -y sshpass
@@ -36,13 +50,15 @@ jobs:
           install -m 700 -d ~/.ssh
           ssh-keyscan -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
 
+      # The estate's own profile and release manifest, named explicitly: without them,
+      # compose in a dev or qc directory could fall back to production's project.
       - name: Seed once and verify
         run: |
           sshpass -e ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             bash -s -- "$DEPLOY_PATH" <<'REMOTE'
           set -eu
           cd "$1"
-          compose="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+          compose="docker compose --env-file .env --env-file .deployment.env --env-file .release-image-tags -f docker-compose.yml -f docker-compose.prod.yml"
           if $compose exec -T sis python -m sis.demo validate-arabic-showcase </dev/null; then
             echo "Arabic showcase already exists; no rows were changed."
           else

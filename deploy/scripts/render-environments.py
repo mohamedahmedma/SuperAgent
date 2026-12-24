@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Render non-secret environment profiles, Nginx routes and the access directory."""
+"""Render every estate's non-secret profile, Nginx routes, DNS records and access directory.
+
+`deploy/environments.json` is the single source of truth: which estates exist, the order a
+release moves through them (`promoted_from`), their public names and their host ports.
+Edit it, then run `python deploy/scripts/render-environments.py`. CI runs it with
+`--check`, which fails when a generated file is stale, missing, or no longer generated.
+"""
 
 from __future__ import annotations
 
@@ -25,30 +31,65 @@ PORTS = {
     "BACKEND": 8000,
     "FRONTEND": 3000,
 }
+#: What an estate publishes, and the same two hosts in every estate: a release is tested on
+#: dev and qc behind exactly the routes production will give it.
 SERVICES = {
-    "superagent": ("FRONTEND", "/", False),
-    "sis": ("SIS", "/ui/", False),
-    "api": ("BACKEND", "/docs", False),
-    "auth": ("IDENTITY", "/docs", False),
-    "records": ("RECORDS", "/docs", False),
-    "attu": ("ATTU", "/", True),
-    # MinIO has native login/S3 signatures; proxy Basic Auth would replace Authorization.
-    "minio": ("MINIO_CONSOLE", "/", False),
-    "s3": ("MINIO_API", "/minio/health/live", False),
-    "milvus": ("MILVUS_HEALTH", "/healthz", True),
-    "etcd": ("ETCD", "/health", True),
+    "superagent": ("FRONTEND", "/"),
+    "sis": ("SIS", "/ui/"),
 }
+#: Everything else binds to loopback and is reached through an SSH tunnel.
+TUNNELS = (
+    ("POSTGRES", "PostgreSQL", None),
+    ("REDIS", "Redis", None),
+    ("MILVUS", "Milvus", None),
+    ("ATTU", "Attu (Milvus console)", "/"),
+    ("MINIO_CONSOLE", "MinIO console", "/"),
+    ("BACKEND", "Backend API docs", "/docs"),
+    ("IDENTITY", "Identity API docs", "/docs"),
+    ("RECORDS", "Records API docs", "/docs"),
+)
+RETIRED_PRODUCTION_DOMAINS = "auth.aurexis.cc api.aurexis.cc"
+NGINX_ROOT = ROOT / "deploy/nginx"
+PROFILE_ROOT = ROOT / "deploy/environments"
 
 
-def render_vhost(domain: str, port: int, service: str, protected: bool, production: bool) -> str:
-    access = (
-        (
-            '    auth_basic "Aurexis environment administration";\n'
-            "    auth_basic_user_file /etc/nginx/aurexis-access/ENVIRONMENT.htpasswd;\n"
-        )
-        if protected
-        else ""
-    )
+def lifecycle(configs: dict) -> list[str]:
+    """The estates in the order a release reaches them, checked to be one straight line.
+
+    One estate takes releases straight from `main`; each other estate takes them only from
+    the one it is `promoted_from`. A fork, a cycle or an estate off the line would give a
+    release a route to production that skips a stage, so each is refused here.
+    """
+    for name, config in configs.items():
+        source = config.get("promoted_from")
+        assert source is None or source in configs, f"{name} is promoted from unknown {source}"
+    order = [name for name, config in configs.items() if config.get("promoted_from") is None]
+    assert len(order) == 1, "Exactly one environment must take releases straight from main"
+    while True:
+        following = [n for n, c in configs.items() if c.get("promoted_from") == order[-1]]
+        assert len(following) <= 1, f"{order[-1]} cannot promote to more than one environment"
+        if not following:
+            break
+        order += following
+    assert len(order) == len(configs), "Every environment must be on the one promotion path"
+    assert order[-1] == "production", "Production must be the last stop of the promotion path"
+    return order
+
+
+def labelled(production_domain: str, environment: str) -> str:
+    """`superagent.aurexis.cc` on dev is `superagent.dev.aurexis.cc`.
+
+    The production name with the estate's name after its first label: the same address
+    everywhere, and only production's has no label.
+    """
+    head, rest = production_domain.split(".", 1)
+    return f"{head}.{environment}.{rest}"
+
+
+def render_vhost(domain: str, port: int, service: str, production: bool) -> str:
+    # Production hides the API documentation; dev and qc keep it for the people testing.
+    # Nobody should find dev or qc through a search engine, so they are marked noindex.
+    marking = "" if production else '    add_header X-Robots-Tag "noindex, nofollow" always;\n'
     locations = ""
     if production:
         locations += "    location ~ ^/(docs|redoc|openapi\\.json)(/|$) { return 404; }\n"
@@ -59,13 +100,8 @@ def render_vhost(domain: str, port: int, service: str, protected: bool, producti
         )
     if service == "sis":
         locations += "    location = / { return 302 /ui/; }\n"
-    if service == "milvus":
-        locations += """    location ~ ^/v[12]/ {
-        proxy_pass http://127.0.0.1:MILVUS_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-    }
-"""
+    # `auth_basic off` keeps the ACME challenge answerable if a host is ever put behind a
+    # password, which would otherwise stop its certificate from renewing.
     return f"""# Generated by deploy/scripts/render-environments.py. Edit deploy/environments.json.
 server {{
     listen 80;
@@ -83,7 +119,7 @@ server {{
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 512m;
     client_body_timeout 300s;
-{access}    location ^~ /.well-known/acme-challenge/ {{
+{marking}    location ^~ /.well-known/acme-challenge/ {{
         auth_basic off;
         root /var/www/certbot;
     }}
@@ -108,18 +144,19 @@ server {{
 
 def artifacts() -> dict[Path, str]:
     configs = json.loads((ROOT / "deploy/environments.json").read_text(encoding="utf-8"))
+    order = lifecycle(configs)
+    production_domains = configs["production"]["domains"]
     result: dict[Path, str] = {}
     docs = [
         "# Environment access directory",
         "",
-        "These are configured addresses, not confirmation that DNS or deployment is live.",
+        "Generated from `deploy/environments.json` by `deploy/scripts/render-environments.py`.",
+        "These are the configured addresses: an estate answers on them once its DNS records",
+        "exist and its first deploy has run.",
         "",
-        "The original CI, changed-service CD and release-record stages are preserved.",
-        "GitHub deploys only production, after a Production reviewer approves the waiting run.",
-        "Dev and test are not deployed by GitHub; their routes are for local or manual use.",
-        "",
-        "Environment data, keys, networks, container names and ports are isolated.",
-        "Management endpoints require the environment-specific Nginx password.",
+        f"A release moves {' → '.join(order)}; see [ENVIRONMENTS.md](ENVIRONMENTS.md). Every",
+        "estate has its own data, keys, containers, networks and host ports, and publishes the",
+        "same two hosts as production with its own name after the first label.",
         "",
     ]
     dns = io.StringIO()
@@ -127,29 +164,36 @@ def artifacts() -> dict[Path, str]:
     writer.writerow(["environment", "type", "host", "value", "ttl"])
     all_domains: set[str] = set()
     all_ports: set[int] = set()
-    for environment, config in configs.items():
+    for environment in order:
+        config = configs[environment]
         production = environment == "production"
         ports = {key: value + config["port_offset"] for key, value in PORTS.items()}
         assert not (all_ports & set(ports.values())), "Environment host ports overlap"
         all_ports.update(ports.values())
         domains = config["domains"]
-        assert set(domains) == ({"superagent", "sis"} if production else set(SERVICES))
+        assert set(domains) == set(SERVICES), f"{environment} must publish exactly {set(SERVICES)}"
+        if not production:
+            for service, domain in domains.items():
+                expected = labelled(production_domains[service], environment)
+                assert domain == expected, f"{environment} {service} must be {expected}"
         assert not (all_domains & set(domains.values())), "Environment domains overlap"
         all_domains.update(domains.values())
         stack = "superagent" if production else f"superagent-{environment}"
         values = {
             "DEPLOY_ENVIRONMENT": environment,
             "STACK_NAME": stack,
+            "DEPLOY_DIRECTORY": f"/opt/{stack}",
             "PUBLIC_DOMAINS": " ".join(domains.values()),
             "SUPERAGENT_DOMAIN": domains["superagent"],
             "SIS_DOMAIN": domains["sis"],
-            "RETIRED_DOMAINS": "auth.aurexis.cc api.aurexis.cc" if production else "",
+            "RETIRED_DOMAINS": RETIRED_PRODUCTION_DOMAINS if production else "",
             "CORS_ALLOW_ORIGINS": ",".join("https://" + domain for domain in domains.values()),
             "SIS_CORS_ORIGINS": "https://" + domains["sis"],
             # Reuse the same frontend image in every environment; /v1 proxies to identity.
             "VITE_IDENTITY_BASE_URL": "",
             "VITE_API_BASE_URL": "",
-            "MINIO_BROWSER_REDIRECT_URL": "" if production else "https://" + domains["minio"],
+            # Stated empty so a value in the server's .env cannot publish the MinIO console.
+            "MINIO_BROWSER_REDIRECT_URL": "",
         }
         values.update({key + "_HOST_PORT": str(port) for key, port in ports.items()})
         local_checks = [
@@ -159,15 +203,18 @@ def artifacts() -> dict[Path, str]:
         local_checks += [f"http://127.0.0.1:{ports['FRONTEND']}/"]
         values["LOCAL_CHECK_URLS"] = " ".join(local_checks)
         public_checks: list[str] = []
-        protected_checks: list[str] = []
-        docs += [f"## {environment}", "", "| Service | Address | Access |", "| --- | --- | --- |"]
+        source = config["promoted_from"]
+        arrival = (
+            "Takes every release built from `main`, automatically."
+            if source is None
+            else f"Takes a release from {source} once a {environment} reviewer approves its promotion."
+        )
+        docs += [f"## {environment}", "", arrival, "", "| Service | Address |", "| --- | --- |"]
         for service, domain in domains.items():
             assert len(domain.split(".")[0]) <= 63
-            port_key, path, protected = SERVICES[service]
+            port_key, path = SERVICES[service]
             url = f"https://{domain}{path}"
-            docs.append(
-                f"| {service} | [{url}]({url}) | {'Management login' if protected else 'Application login / API credentials'} |"
-            )
+            docs.append(f"| {service} | [{url}]({url}) |")
             writer.writerow(
                 [
                     environment,
@@ -177,41 +224,35 @@ def artifacts() -> dict[Path, str]:
                     "Automatic",
                 ]
             )
-            nginx = render_vhost(domain, ports[port_key], service, protected, production)
-            nginx = nginx.replace("ENVIRONMENT.htpasswd", f"{environment}.htpasswd")
+            nginx = render_vhost(domain, ports[port_key], service, production)
             nginx = nginx.replace("IDENTITY_PORT", str(ports["IDENTITY"]))
-            nginx = nginx.replace("MILVUS_PORT", str(ports["MILVUS"]))
-            result[ROOT / f"deploy/nginx/{environment}/{domain}.conf"] = nginx
-            check = (
-                f"https://{domain}{('/health' if service in ('api', 'auth', 'records') else path)}"
-            )
-            (protected_checks if protected else public_checks).append(check)
+            result[NGINX_ROOT / environment / f"{domain}.conf"] = nginx
+            public_checks.append(url)
         values["PUBLIC_CHECK_URLS"] = " ".join(public_checks)
-        values["PROTECTED_CHECK_URLS"] = " ".join(protected_checks)
-        result[ROOT / f"deploy/environments/{environment}.env"] = (
+        result[PROFILE_ROOT / f"{environment}.env"] = (
             "# Generated. Non-secret topology; credentials belong in the server .env.\n"
             + "".join(f"{key}='{value}'\n" for key, value in values.items())
         )
         if not production:
             docs += [
                 "",
-                "TCP services use SSH tunnels; their host ports bind to loopback only.",
+                "Search engines are asked not to index it (`X-Robots-Tag: noindex`).",
+                "Everything else binds to loopback on the server; reach it through an SSH tunnel:",
                 "",
-                "| Service | Server port | Local tunnel address |",
+                "| Service | Server port | After the tunnel |",
                 "| --- | --- | --- |",
             ]
-            for service in ("POSTGRES", "REDIS", "MILVUS"):
-                port = ports[service]
-                docs.append(f"| {service} | {port} | `127.0.0.1:{port}` |")
-            forwards = " ".join(
-                f"-L {ports[key]}:127.0.0.1:{ports[key]}" for key in ("POSTGRES", "REDIS", "MILVUS")
-            )
+            for key, label, path in TUNNELS:
+                port = ports[key]
+                where = f"`127.0.0.1:{port}`" if path is None else f"http://127.0.0.1:{port}{path}"
+                docs.append(f"| {label} | {port} | {where} |")
+            forwards = " ".join(f"-L {ports[key]}:127.0.0.1:{ports[key]}" for key, _, _ in TUNNELS)
             docs += [
                 "",
                 "```sh",
                 f"ssh -N {forwards} root@{config['public_ip']}",
                 "```",
-                "Use that environment's database credentials. PostgreSQL, Redis and Milvus TCP are not web pages.",
+                f"Use this estate's own credentials, from `/opt/{stack}/.env` on the server.",
                 "",
             ]
         else:
@@ -227,17 +268,37 @@ def artifacts() -> dict[Path, str]:
     return result
 
 
+def stale(expected: dict[Path, str]) -> list[Path]:
+    """Generated files nothing generates any more: an estate or a host that was removed.
+
+    Left behind, a vhost would still be read by the upload-limit test and copied to the
+    server, describing a host that no longer exists.
+    """
+    found = set(NGINX_ROOT.rglob("*.conf")) | set(PROFILE_ROOT.glob("*.env"))
+    return sorted(found - set(expected))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    for path, content in artifacts().items():
-        if args.check:
+    expected = artifacts()
+    leftovers = stale(expected)
+    if args.check:
+        for path, content in expected.items():
             if not path.exists() or path.read_text(encoding="utf-8") != content:
                 raise SystemExit(f"Generated file is out of date: {path.relative_to(ROOT)}")
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8", newline="\n")
+        if leftovers:
+            names = ", ".join(str(path.relative_to(ROOT)) for path in leftovers)
+            raise SystemExit(f"No longer generated; delete or re-render: {names}")
+        return
+    for path, content in expected.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8", newline="\n")
+    for path in leftovers:
+        path.unlink()
+        if path.parent not in (NGINX_ROOT, PROFILE_ROOT) and not any(path.parent.iterdir()):
+            path.parent.rmdir()
 
 
 if __name__ == "__main__":

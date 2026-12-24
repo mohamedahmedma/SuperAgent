@@ -5,15 +5,27 @@ deploy_path="${1:?deployment path required}"
 image_tag="${2:?image tag required}"
 image_prefix="${3:?registry prefix required}"
 environment="${4:?environment required}"
-case "$environment" in dev|test|production) ;; *) exit 2 ;; esac
+[[ "$environment" =~ ^[a-z][a-z0-9-]*$ ]] || { echo 'Invalid environment name'; exit 2; }
 [[ "$image_tag" =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a commit SHA'; exit 2; }
 cd "$deploy_path"
+[ -f "deploy/environments/$environment.env" ] || { echo "Unknown environment $environment"; exit 2; }
 source deploy/scripts/load-deployment-profile.sh
 [ "$DEPLOY_ENVIRONMENT" = "$environment" ] || { echo 'Environment mismatch'; exit 2; }
-if [ "$environment" != production ]; then
-  [ "$deploy_path" != /opt/superagent ] || { echo 'Nonproduction cannot use the production directory'; exit 2; }
-fi
+# Each estate lives in the one directory its profile names, so two can never share one.
+[ "$deploy_path" = "$DEPLOY_DIRECTORY" ] || { echo "$environment belongs in $DEPLOY_DIRECTORY"; exit 2; }
 [ -s .env ] || { echo 'Environment credentials absent'; exit 1; }
+# A plain `docker compose` typed in this directory reads only .env, and without its own
+# STACK_NAME it falls back to the project name `superagent`: PRODUCTION's containers. That
+# is the route that took production down on 2026-09-11 (DEVOPS.md), so a dev or qc estate
+# must name its own stack before anything is released into it.
+if [ "$environment" != production ]; then
+  declared="$(sed -n 's/^STACK_NAME=//p' .env | tail -n 1 | tr -d "\r\"' ")"
+  if [ "$declared" != "$STACK_NAME" ]; then
+    echo "Add STACK_NAME=$STACK_NAME to $deploy_path/.env (found '${declared:-nothing}')." >&2
+    echo "Without it, docker compose in this directory manages production's containers." >&2
+    exit 1
+  fi
+fi
 candidate_tags=".candidate-image-tags-$image_tag"
 [ -s "$candidate_tags" ] || { echo 'Approved release manifest absent'; exit 1; }
 declare -A candidate_values=()

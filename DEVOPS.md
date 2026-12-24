@@ -1,9 +1,12 @@
 # SuperAgent operations
 
-For the current three-environment pipeline, credentials and production-domain migration,
-see [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md). The complete access directory is
-[deploy/ENVIRONMENT_LINKS.md](deploy/ENVIRONMENT_LINKS.md). Production troubleshooting
-below applies to `/opt/superagent` only; dev and test have separate estates.
+The three environments (dev, qc, production), how a release moves through them, and their
+one-time setup are in [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md). The access
+directory, with each estate's SSH tunnels, is
+[deploy/ENVIRONMENT_LINKS.md](deploy/ENVIRONMENT_LINKS.md). The troubleshooting below is
+written for production in `/opt/superagent`. It applies unchanged to dev and qc inside
+their own directories, `/opt/superagent-dev` and `/opt/superagent-qc`, where every
+container name starts `superagent-dev-` or `superagent-qc-` instead of `superagent-`.
 
 The stack has a FastAPI backend plus identity, records and SIS services, and a Vue
 frontend served by Nginx. SIS serves its registrar console at `/ui`. Infrastructure is
@@ -17,13 +20,12 @@ Day-to-day URLs and the full command reference live in `PORTS_AND_COMMANDS.txt`.
 
 ## Required deployment configuration
 
-The existing production secrets remain in use. Dev and test need their own
-GitHub Environments, bootstrap files and administration logins. The full table
-and environment-variable overrides are documented in
-[deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md).
+Each estate has its own GitHub environment (`dev`, `qc`, `Production`), its own bootstrap
+secret (`DEV_ENV_FILE`, `QC_ENV_FILE`, `PROD_ENV_FILE`) and its own `.env` on the server.
+The full table is in [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md).
 
-The server's existing production `.env` remains persistent. No secret is committed,
-and deployments do not delete volumes.
+Each server `.env` is persistent: a bootstrap secret is used only when the file does not
+exist. No secret is committed, and deployments do not delete volumes.
 
 ## Changing `.env` on a live server
 
@@ -38,16 +40,17 @@ bash deploy/scripts/apply-env.sh backend records identity sis frontend
 ```
 
 `$DEPLOY_PATH` is `/opt/superagent`, the directory the pipeline refreshes on every
-release. Run nothing from any other checkout on the server. The compose project name is
+production release (`/opt/superagent-dev` and `/opt/superagent-qc` for the other two).
+Run nothing from any other checkout on the server. The compose project name is
 pinned to `superagent`, so compose run from a stale copy still recreates the live
 containers — with that copy's own `.env` and whatever `:stable` image is on disk, and
 without the `.release-image-tags` manifest that says which image each service should be
 running. That is how production went down on 2026-09-11.
 
-The pipeline calls the same script (`deploy.yml`, before its release), so the manual and
-automated routes cannot drift. It validates the file, reconciles Postgres, proves the
-credential authenticates, and only then recreates anything — a wrong value fails while
-the previous containers are still serving.
+The pipeline calls the same script (`release-environment.sh`, before every release), so
+the manual and automated routes cannot drift. It validates the file, reconciles Postgres,
+proves the credential authenticates, and only then recreates anything — a wrong value
+fails while the previous containers are still serving.
 
 Two things about this estate make the manual route dangerous without it:
 
@@ -105,15 +108,15 @@ docker logs superagent-backend 2>&1 | grep 'LLM provider:'
 
 `.release-image-tags` in `$DEPLOY_PATH` records, per service, the image tag the last
 successful release put it on, and `apply-env.sh` recreates from that manifest. So if a
-service is running an older image than `main` (check with
+service is running an older image than the release the estate last took (check with
 `docker inspect --format '{{.Config.Image}}' superagent-frontend`, and compare with the
-`compose ps` at the end of the last "Stage 3" job), recreating it as-is only re-applies
-the stale tag. Point the manifest at the release first, then recreate:
+`compose ps` at the end of the estate's last deploy job), recreating it as-is only
+re-applies the stale tag. Point the manifest at the release first, then recreate:
 
 ```
 ssh root@HOST
 cd /opt/superagent
-tag=<full commit sha of the main merge>          # the tag CD published, e.g. 6b67dea191b6...
+tag=<the service's tag in the release manifest>  # a full commit SHA, e.g. 6b67dea191b6...
 for s in FRONTEND IDENTITY; do sed -i "/^${s}_IMAGE_TAG=/d" .release-image-tags; echo "${s}_IMAGE_TAG=$tag" >> .release-image-tags; done
 bash deploy/scripts/apply-env.sh --pull always frontend identity
 ```
@@ -142,32 +145,37 @@ prints nothing and still fails on an unresolvable variable.
 
 ## Pipeline order
 
-The original workflow layout is retained: CI, changed-service detection/CD,
-deployment, and recording the successful production release. Push `main` to prepare
-one candidate; `develop` runs standalone CI as before. A manual release must use `main`.
+A change reaches production in three steps; [deploy/ENVIRONMENTS.md](deploy/ENVIRONMENTS.md)
+has the clicks.
+
+1. **Release pipeline** (`deploy.yml`, on every push to `main`): Stage 1 CI, Stage 2
+   change detection, the changed images published, Stage 3 **deploy dev** (automatic), and
+   Stage 4, which tags the commit `release-YYYYMMDD.N` and publishes its notes.
+2. **Promote release** (`promote.yml`) to **qc**, started from the release tag. It runs
+   only if that release deployed successfully on dev, and waits for a qc reviewer.
+3. **Promote release** to **production**. It runs only if that release deployed
+   successfully on qc, and waits for a Production reviewer.
 
 **CI runs once per change.** It runs on the pull request; after the merge, Stage 1
 only confirms that the PR's CI passed on exactly the merged tree (the PR was up to date
 with `main`) and skips the re-run. A PR that was behind `main`, a direct push or a
 manual run gets the full CI. Keep PRs up to date (*Update branch*) to get the skip.
 
-**Only what ships is rebuilt or deployed.** Stage 2 diffs against the last successful
-production deploy: `src/<service>/` rebuilds that image, `deploy/` or
-`docker-compose*.yml` redeploys without new images, and tests, docs or workflow edits
-end the run green with no deploy and no approval request.
+**Only what ships is rebuilt or released.** Stage 2 diffs against the last release that
+reached dev (the `dev-deployed` tag): `src/<service>/` rebuilds that image; `deploy/`,
+`docker-compose*.yml` and the two deploy workflows make a release without new images.
+Tests, docs and CI edits end the run green, with no deploy and no release.
 
-Deployment on GitHub has **one gate: Production approval**. After CI passes and the
-changed images are published, the run pauses at *Stage 3 - Deploy production* until a
-reviewer of the `Production` GitHub environment approves it (GitHub notifies the
-reviewers by email and in the GitHub app). Nothing deploys without that approval.
+**Nothing is rebuilt between environments.** A promotion deploys the manifest the Release
+pipeline froze, and uses the release's own copy of the workflows and `deploy/` scripts,
+the ones that deployed it on dev.
 
-`approval-policy.py` checks before any build that `Production` still has required
-reviewers, so the gate cannot be silently removed. The `production-deployed` tag is
-updated only after the approved deploy and its verification succeed.
+`approval-policy.py` refuses a promotion that skips a stage, or whose environment has lost
+its required reviewers. The tags `dev-deployed`, `qc-deployed` and `production-deployed`
+move only after that estate's deploy and its verification succeed.
 
-Dev and test are **not** part of the GitHub pipeline. Their topology files under
-`deploy/environments/` stay in the repo for local or manual use only. Production
-deploys to `/opt/superagent` on `13.140.153.131`.
+`develop` runs standalone CI as before. All three estates run on `13.140.153.131`, each in
+its own directory.
 
 ## Knowledge-base upload size
 
@@ -178,10 +186,10 @@ among them is the one that answers. All three are now in this repository.
 | --- | --- | --- |
 | Host nginx, `superagent.aurexis.cc` -> `127.0.0.1:3000` | `deploy/nginx/production/superagent.aurexis.cc.conf` | `512m` |
 | Frontend container nginx | `src/frontend/nginx.conf` | `512m` |
-| Dev/test API and frontend hosts | `deploy/nginx/dev/` and `deploy/nginx/test/` | `512m` |
+| Host nginx, dev and qc SuperAgent hosts | `deploy/nginx/dev/` and `deploy/nginx/qc/` | `512m` |
 
-The deployed frontend uses its own origin for authentication and document uploads.
-Dev/test also publish direct API hosts. Every upload route uses the same ceiling;
+The deployed frontend uses its own origin for authentication and document uploads, in
+every estate. Every upload route uses the same ceiling;
 `tests/general/test_upload_size_limits.py` checks all three environments for missing
 or inconsistent limits.
 
@@ -198,9 +206,9 @@ container at all.
 
 SIS now has its own production origin, `sis.aurexis.cc`. The SuperAgent host forwards
 `/v1/` to Identity through the frontend proxy, while SIS owns its own `/v1/`, `/health`
-and `/ui/` routes. Production hides `/docs`, `/redoc` and `/openapi.json`; dev/test
-retain their independent API documentation. Environment verification checks each
-selected host after deployment. Unrelated virtual hosts are left alone.
+and `/ui/` routes. Production hides `/docs`, `/redoc` and `/openapi.json`; dev and qc
+keep them. Environment verification checks each selected host after deployment.
+Unrelated virtual hosts are left alone.
 
 ### Verifying
 
@@ -210,7 +218,7 @@ shows only the host's own two vhosts; the frontend container runs a separate ngi
 is asked separately:
 
 ```bash
-sudo nginx -T | grep -c 'client_max_body_size 512m'   # 2 production + enabled dev/test hosts
+sudo nginx -T | grep -c 'client_max_body_size 512m'   # 2 per estate: its superagent and sis hosts
 docker exec superagent-frontend nginx -T | grep -c 'client_max_body_size 512m'   # expect 1
 ```
 
@@ -232,18 +240,20 @@ wrote it.
 
 ## Release and rollback
 
-`deploy.yml` builds every service image, tags it with both the commit SHA and
-`stable`, and pushes to GHCR. On the server it records the tag currently serving
-traffic before rolling out, then pulls and starts the new tag.
+`deploy.yml` builds each changed service's image once, tags it with the commit SHA and
+pushes it to GHCR. Every estate's release records the manifest it is replacing before
+rolling out, then pulls and starts the new one. To go back on purpose, promote the
+previous release again.
 
 Every release then brings **all** application services onto the server's `.env`, not
 only the ones it rebuilt. When `.env` has changed since the last successful release,
 every service that reads it is recreated; whether or not it has, any service that is not
 running is started. The health gate runs after that, so a release counts as healthy
 only with the `.env` actually applied — a bad value fails the release instead of
-surfacing after a green run. The file that is applied is `/opt/superagent/.env` on the
-server. The pipeline never overwrites it from the `PROD_ENV_FILE` secret, which is used
-only to create the file when it is missing.
+surfacing after a green run. The file that is applied is the estate's own `.env`
+(`/opt/superagent/.env` for production). The pipeline never overwrites it from the
+estate's bootstrap secret (`PROD_ENV_FILE`, `QC_ENV_FILE`, `DEV_ENV_FILE`), which is
+used only to create the file when it is missing.
 
 A release counts as healthy only when the backend `/health` endpoint and the frontend
 both answer within 300 seconds — the timeout covers Milvus's slow cold start. If that
