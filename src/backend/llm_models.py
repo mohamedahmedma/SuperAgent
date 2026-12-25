@@ -34,14 +34,17 @@ _MODEL_VARIABLE = {
     "rewrite": "FAST_MODEL",
 }
 
-#: Output ceiling for the second attempt at a grade, when the first was cut off.
+#: Output ceiling for the second attempt at a grade, when the first came back cut off or
+#: unusable.
 #:
 #: Generous on purpose. The grade itself is a handful of enums and a short reason —
 #: under 200 tokens — so a ceiling this size is not for the JSON. It is for the
 #: scratchpad in front of it: GRADE_MODEL on this deployment is a reasoning model, and
 #: its reasoning is billed against the SAME completion budget as the answer, produced
-#: first. Run out there and the call ends at `finish_reason: length` having emitted no
-#: JSON at all, which the OpenAI client raises as `LengthFinishReasonError`.
+#: first. Run out there and the call ends having emitted no JSON at all. Providers report
+#: that differently — a 200 at `finish_reason: length`, which the OpenAI client raises as
+#: `LengthFinishReasonError`, or a 400 saying the limit was reached (Groq) — and
+#: backend/structured_call.py reads both as the same cut-off.
 GRADE_RETRY_MAX_TOKENS = 3072
 
 
@@ -100,7 +103,7 @@ class ChatModelFactory:
 
         `variant` names a second instance of the same role built with different sampling
         — today only the grader's `headroom`, because sampling is fixed when a model is
-        built and the truncation retry has to change it.
+        built and the retry after a cut-off or unusable grade has to change it.
         """
         model_id = self._model_ids.get(role)
         if not self._api_key or not model_id:
@@ -133,7 +136,7 @@ class ChatModelFactory:
     # here instead of a silent `None` that reads as "not configured".
 
     def grader(self, *, headroom: bool = False) -> Any:
-        """Evidence grading. `headroom` is reached only from the truncation handler."""
+        """Evidence grading. `headroom` is reached only from the grader's one retry."""
         return self.for_role("grade", variant="headroom" if headroom else "")
 
     def planner(self) -> Any:
